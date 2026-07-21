@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Super Tic-Tac-Toe</title>
 <style>
   :root {
@@ -23,8 +24,24 @@
     align-items: center;
     padding: 20px;
     margin: 0;
+    min-height: 100vh;
   }
   h1 { margin: 10px 0; }
+  #menuBtn {
+    position: fixed;
+    top: 14px;
+    left: 14px;
+    z-index: 100;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 14px;
+    cursor: pointer;
+    display: none;
+  }
+  #menuBtn:hover { border-color: var(--accent); }
   #controls {
     background: var(--panel);
     padding: 14px 20px;
@@ -46,6 +63,7 @@
     cursor: pointer;
   }
   button:hover, select:hover { border-color: var(--accent); }
+  button:disabled { opacity: 0.5; cursor: default; }
   #status {
     font-size: 18px;
     font-weight: 600;
@@ -127,83 +145,204 @@
     font-size: 12px;
     opacity: 0.6;
   }
+
+  .view { display: none; width: 100%; flex-direction: column; align-items: center; }
+  .view.visible { display: flex; }
+
+  /* Main menu */
+  #mainMenu .menuButtons {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-top: 30px;
+    width: min(90vw, 320px);
+  }
+  #mainMenu button {
+    padding: 16px 20px;
+    font-size: 17px;
+    font-weight: 600;
+    border-radius: 10px;
+  }
+
+  /* Lobby */
+  #lobbyView {
+    width: min(92vw, 480px);
+  }
+  .card {
+    background: var(--panel);
+    border-radius: 10px;
+    padding: 18px;
+    width: 100%;
+    margin-bottom: 14px;
+  }
+  #userList {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 40vh;
+    overflow-y: auto;
+  }
+  #userList li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #333849;
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  #userList .empty { opacity: 0.6; font-size: 14px; padding: 10px 0; text-align: center; }
+  #usernameForm { display: flex; gap: 10px; flex-wrap: wrap; }
+  #usernameForm input {
+    flex: 1;
+    min-width: 160px;
+    background: #333849;
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 14px;
+  }
+  #usernameError { color: var(--x-color); font-size: 13px; min-height: 18px; }
+  #myNameTag { font-size: 13px; opacity: 0.7; margin-bottom: 10px; }
+
+  /* Overlay popups */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.55);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 200;
+  }
+  .overlay.visible { display: flex; }
+  .popup {
+    background: var(--panel);
+    border-radius: 12px;
+    padding: 22px;
+    width: min(90vw, 340px);
+    text-align: center;
+  }
+  .popup h3 { margin-top: 0; }
+  .popup .row { display: flex; gap: 10px; justify-content: center; margin-top: 16px; }
+
+  #onlineOverBar {
+    display: none;
+    gap: 10px;
+    margin-top: 16px;
+  }
+  #onlineOverBar.visible { display: flex; }
+  #onlineStatusExtra { font-size: 13px; opacity: 0.75; margin-top: 4px; }
 </style>
 </head>
 <body>
-<h1>Super Tic-Tac-Toe</h1>
 
-<div id="controls">
-  <div>
-    <label for="mode">Mode</label>
-    <select id="mode">
-      <option value="pvp">2 Players</option>
-      <option value="ai">Vs AI</option>
-    </select>
+<button id="menuBtn">&#9776; Menu</button>
+
+<!-- Main menu -->
+<div id="mainMenu" class="view visible">
+  <h1>Super Tic-Tac-Toe</h1>
+  <div class="menuButtons">
+    <button id="playAiBtn">Play vs AI</button>
+    <button id="playOnlineBtn">Play Online</button>
   </div>
-  <div id="aiOptions">
-    <label for="difficulty">AI Difficulty</label>
-    <select id="difficulty">
-      <option value="1">1 - Random</option>
-      <option value="2">2 - Easy</option>
-      <option value="3">3 - Medium</option>
-      <option value="4">4 - Hard</option>
-      <option value="5">5 - Perfect</option>
-    </select>
-  </div>
-  <button id="newGame">New Game</button>
+  <footer>Win 3 small boards in a row to win the game.</footer>
 </div>
 
-<div id="status"></div>
-<div id="board"></div>
-<footer>Win 3 small boards in a row to win the game. Your cell position sends the opponent to that sub-board.</footer>
+<!-- Local (vs AI) game -->
+<div id="localGameView" class="view">
+  <h1>Vs AI</h1>
+  <div id="controls">
+    <div id="aiOptions">
+      <label for="difficulty">AI Difficulty</label>
+      <select id="difficulty">
+        <option value="1">1 - Random</option>
+        <option value="2">2 - Easy</option>
+        <option value="3">3 - Medium</option>
+        <option value="4">4 - Hard</option>
+        <option value="5">5 - Perfect</option>
+      </select>
+    </div>
+    <button id="newGame">New Game</button>
+  </div>
+  <div id="status"></div>
+  <div id="board"></div>
+  <footer>Your cell position sends the opponent to that sub-board.</footer>
+</div>
+
+<!-- Lobby / online setup -->
+<div id="lobbyView" class="view">
+  <h1>Play Online</h1>
+
+  <div id="usernameCard" class="card">
+    <p>Choose a username to appear online:</p>
+    <form id="usernameForm">
+      <input id="usernameInput" type="text" maxlength="20" placeholder="Username" autocomplete="off">
+      <button type="submit">Continue</button>
+    </form>
+    <div id="usernameError"></div>
+  </div>
+
+  <div id="onlineUsersCard" class="card" style="display:none;">
+    <div id="myNameTag"></div>
+    <p>Online players:</p>
+    <ul id="userList"></ul>
+  </div>
+</div>
+
+<!-- Online game -->
+<div id="onlineGameView" class="view">
+  <h1>Online Match</h1>
+  <div id="onlineStatus" style="font-size:18px;font-weight:600;min-height:26px;margin-bottom:4px;text-align:center;"></div>
+  <div id="onlineStatusExtra"></div>
+  <div id="onlineBoard" style="margin-top:12px;"></div>
+  <div id="onlineOverBar">
+    <button id="onlineRematchBtn">Play Again</button>
+    <button id="onlineMenuBtn">Main Menu</button>
+  </div>
+</div>
+
+<!-- Incoming match request popup -->
+<div id="requestOverlay" class="overlay">
+  <div class="popup">
+    <h3 id="requestText"></h3>
+    <div class="row">
+      <button id="acceptRequestBtn">Accept</button>
+      <button id="declineRequestBtn">Decline</button>
+    </div>
+  </div>
+</div>
+
+<!-- Generic info popup (declined / disconnected / opponent left) -->
+<div id="infoOverlay" class="overlay">
+  <div class="popup">
+    <h3 id="infoText"></h3>
+    <div class="row">
+      <button id="infoOkBtn">OK</button>
+    </div>
+  </div>
+</div>
+
+<!-- Firebase (compat) SDK for realtime presence / matchmaking / game sync -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 
 <script>
 (function () {
+  // =========================================================================
+  // Shared game engine (pure functions, used by both local AI mode and
+  // online mode). Online mode never mutates local state directly -- it
+  // computes the next state with applyMove() and writes the whole result
+  // to Firebase; the other client re-renders from the resulting snapshot.
+  // =========================================================================
   const WIN_LINES = [
     [0,1,2],[3,4,5],[6,7,8],
     [0,3,6],[1,4,7],[2,5,8],
     [0,4,8],[2,4,6]
   ];
-
-  // Game state
-  let boards;       // 9 arrays of 9 cells: null | 'X' | 'O'
-  let boardWinners; // 9 entries: null | 'X' | 'O' | 'D'
-  let activeBoard;  // index 0-8 or null (any board allowed)
-  let currentPlayer; // 'X' or 'O'
-  let overallWinner; // null | 'X' | 'O' | 'D'
-  let mode = 'pvp';
-  let aiLevel = 5;
-  let aiPlayer = 'O';
-  let locked = false;
-
-  const boardEl = document.getElementById('board');
-  const statusEl = document.getElementById('status');
-  const modeSel = document.getElementById('mode');
-  const diffSel = document.getElementById('difficulty');
-  const aiOptionsEl = document.getElementById('aiOptions');
-  const newGameBtn = document.getElementById('newGame');
-
-  modeSel.addEventListener('change', () => {
-    mode = modeSel.value;
-    aiOptionsEl.style.display = mode === 'ai' ? 'flex' : 'none';
-    initGame();
-  });
-  diffSel.addEventListener('change', () => {
-    aiLevel = parseInt(diffSel.value, 10);
-  });
-  newGameBtn.addEventListener('click', initGame);
-
-  function initGame() {
-    boards = Array.from({ length: 9 }, () => Array(9).fill(null));
-    boardWinners = Array(9).fill(null);
-    activeBoard = null;
-    currentPlayer = 'X';
-    overallWinner = null;
-    locked = false;
-    render();
-    updateStatus();
-    maybeAiMove();
-  }
 
   function checkWinner(cells) {
     for (const [a, b, c] of WIN_LINES) {
@@ -212,18 +351,6 @@
       }
     }
     if (cells.every(c => c !== null)) return 'D';
-    return null;
-  }
-
-  function getMetaCells() {
-    return boardWinners.map(w => (w === 'D' ? null : w));
-  }
-
-  function checkOverallWinner() {
-    const meta = getMetaCells();
-    const w = checkWinner(meta);
-    if (w) return w;
-    // if metaCells has nulls but no board still playable, it's a draw
     return null;
   }
 
@@ -243,16 +370,6 @@
       }
     }
     return moves;
-  }
-
-  function cloneState() {
-    return {
-      boards: boards.map(b => b.slice()),
-      boardWinners: boardWinners.slice(),
-      activeBoard,
-      currentPlayer,
-      overallWinner
-    };
   }
 
   function applyMove(state, bi, ci, player) {
@@ -287,84 +404,14 @@
     return s;
   }
 
-  function makeMove(bi, ci) {
-    if (locked || overallWinner) return;
-    if (boards[bi][ci] !== null) return;
-    if (isBoardFull(boards[bi])) return;
-    if (activeBoard !== null && activeBoard !== bi) return;
-
-    const s = applyMove(
-      { boards, boardWinners, activeBoard, currentPlayer, overallWinner },
-      bi, ci, currentPlayer
-    );
-    boards = s.boards;
-    boardWinners = s.boardWinners;
-    activeBoard = s.activeBoard;
-    currentPlayer = s.currentPlayer;
-    overallWinner = s.overallWinner;
-
-    render();
-    updateStatus();
-
-    if (!overallWinner) maybeAiMove();
-  }
-
-  function maybeAiMove() {
-    if (mode !== 'ai' || overallWinner) return;
-    if (currentPlayer !== aiPlayer) return;
-    locked = true;
-    updateStatus();
-    setTimeout(() => {
-      const state = { boards, boardWinners, activeBoard, currentPlayer, overallWinner };
-      const [bi, ci] = chooseAiMove(state, aiLevel, aiPlayer);
-      locked = false;
-      makeMove(bi, ci);
-    }, 260);
-  }
-
-  // ---------- AI ----------
-
-  function chooseAiMove(state, level, player) {
-    const moves = legalMoves(state);
-    if (moves.length === 0) return null;
-
-    if (level === 1) {
-      return moves[Math.floor(Math.random() * moves.length)];
-    }
-
-    // depth scaling by level for imperfect-but-decent play.
-    // Level 5 searches to full game end once few enough moves remain (true perfect play in
-    // the endgame), and otherwise searches as deep as is practical given branching factor.
-    const emptyCount = state.boards.reduce((sum, b) => sum + b.filter(c => c === null).length, 0);
-    const depthMap = {
-      2: 1,
-      3: 2,
-      4: 3,
-      5: emptyCount <= 12 ? emptyCount : (emptyCount <= 30 ? 5 : 4)
+  function freshState() {
+    return {
+      boards: Array.from({ length: 9 }, () => Array(9).fill(null)),
+      boardWinners: Array(9).fill(null),
+      activeBoard: null,
+      currentPlayer: 'X',
+      overallWinner: null
     };
-    let depth = depthMap[level];
-
-    // For level 2-4, mix in some randomness to keep them beatable.
-    const randomness = { 2: 0.5, 3: 0.25, 4: 0.08, 5: 0 }[level];
-    if (Math.random() < randomness) {
-      return moves[Math.floor(Math.random() * moves.length)];
-    }
-
-    let bestScore = -Infinity;
-    let bestMoves = [];
-    const opponent = player === 'X' ? 'O' : 'X';
-
-    for (const [bi, ci] of moves) {
-      const next = applyMove(state, bi, ci, player);
-      const score = minimax(next, depth - 1, -Infinity, Infinity, false, player, opponent, 1);
-      if (score > bestScore) {
-        bestScore = score;
-        bestMoves = [[bi, ci]];
-      } else if (score === bestScore) {
-        bestMoves.push([bi, ci]);
-      }
-    }
-    return bestMoves[Math.floor(Math.random() * bestMoves.length)];
   }
 
   function evaluateHeuristic(state, player, opponent) {
@@ -418,58 +465,527 @@
     }
   }
 
-  // ---------- Rendering ----------
+  function chooseAiMove(state, level, player) {
+    const moves = legalMoves(state);
+    if (moves.length === 0) return null;
 
-  function render() {
-    boardEl.innerHTML = '';
-    boardEl.classList.toggle('locked', locked || !!overallWinner);
+    if (level === 1) {
+      return moves[Math.floor(Math.random() * moves.length)];
+    }
+
+    // depth scaling by level for imperfect-but-decent play.
+    // Level 5 searches to full game end once few enough moves remain (true perfect play in
+    // the endgame), and otherwise searches as deep as is practical given branching factor.
+    const emptyCount = state.boards.reduce((sum, b) => sum + b.filter(c => c === null).length, 0);
+    const depthMap = {
+      2: 1,
+      3: 2,
+      4: 3,
+      5: emptyCount <= 12 ? emptyCount : (emptyCount <= 30 ? 5 : 4)
+    };
+    let depth = depthMap[level];
+
+    // For level 2-4, mix in some randomness to keep them beatable.
+    const randomness = { 2: 0.5, 3: 0.25, 4: 0.08, 5: 0 }[level];
+    if (Math.random() < randomness) {
+      return moves[Math.floor(Math.random() * moves.length)];
+    }
+
+    let bestScore = -Infinity;
+    let bestMoves = [];
+    const opponent = player === 'X' ? 'O' : 'X';
+
+    for (const [bi, ci] of moves) {
+      const next = applyMove(state, bi, ci, player);
+      const score = minimax(next, depth - 1, -Infinity, Infinity, false, player, opponent, 1);
+      if (score > bestScore) {
+        bestScore = score;
+        bestMoves = [[bi, ci]];
+      } else if (score === bestScore) {
+        bestMoves.push([bi, ci]);
+      }
+    }
+    return bestMoves[Math.floor(Math.random() * bestMoves.length)];
+  }
+
+  // Shared renderer: draws a game state into any container element, wiring
+  // cell clicks to onCellClick(bi, ci) when a cell is clickable.
+  function renderBoard(containerEl, state, opts) {
+    const { locked = false, onCellClick = null } = opts || {};
+    containerEl.innerHTML = '';
+    containerEl.className = 'board-grid';
+    containerEl.style.display = 'grid';
+    containerEl.style.gridTemplateColumns = 'repeat(3, 1fr)';
+    containerEl.style.gridTemplateRows = 'repeat(3, 1fr)';
+    containerEl.style.gap = '8px';
+    containerEl.style.background = 'var(--line)';
+    containerEl.style.padding = '8px';
+    containerEl.style.borderRadius = '12px';
+    containerEl.style.width = 'min(92vw, 560px)';
+    containerEl.style.aspectRatio = '1 / 1';
+    containerEl.classList.toggle('locked', locked || !!state.overallWinner);
 
     for (let bi = 0; bi < 9; bi++) {
       const sub = document.createElement('div');
       sub.className = 'subboard';
-      const winner = boardWinners[bi];
-      const isActive = !overallWinner && !locked
-        && (activeBoard === null || activeBoard === bi)
-        && !isBoardFull(boards[bi]);
+      const winner = state.boardWinners[bi];
+      const isActive = !state.overallWinner && !locked
+        && (state.activeBoard === null || state.activeBoard === bi)
+        && !isBoardFull(state.boards[bi]);
 
       if (winner === 'X') { sub.classList.add('won-X'); sub.dataset.mark = 'X'; }
       else if (winner === 'O') { sub.classList.add('won-O'); sub.dataset.mark = 'O'; }
       else if (winner === 'D') { sub.classList.add('won-D'); sub.dataset.mark = ''; }
-      if (isActive) sub.classList.add('active');
+      if (isActive && onCellClick) sub.classList.add('active');
 
       for (let ci = 0; ci < 9; ci++) {
         const cell = document.createElement('div');
-        const val = boards[bi][ci];
+        const val = state.boards[bi][ci];
         cell.className = 'cell';
         if (val) {
           cell.classList.add(val, 'taken');
           cell.textContent = val;
         }
-        if (!isActive || val) cell.classList.add('disabled');
-        cell.addEventListener('click', () => makeMove(bi, ci));
+        const clickable = onCellClick && isActive && !val;
+        if (!clickable) cell.classList.add('disabled');
+        if (clickable) cell.addEventListener('click', () => onCellClick(bi, ci));
         sub.appendChild(cell);
       }
-      boardEl.appendChild(sub);
+      containerEl.appendChild(sub);
     }
   }
 
-  function updateStatus() {
-    if (overallWinner === 'X' || overallWinner === 'O') {
-      statusEl.textContent = `${overallWinner} wins the game!`;
-    } else if (overallWinner === 'D') {
-      statusEl.textContent = `It's a draw!`;
-    } else if (locked) {
-      statusEl.textContent = `AI is thinking...`;
-    } else {
-      statusEl.textContent = `${currentPlayer}'s turn` + (mode === 'ai' && currentPlayer === aiPlayer ? '' : '');
+  // =========================================================================
+  // View switching + persistent menu button
+  // =========================================================================
+  const views = {
+    mainMenu: document.getElementById('mainMenu'),
+    localGameView: document.getElementById('localGameView'),
+    lobbyView: document.getElementById('lobbyView'),
+    onlineGameView: document.getElementById('onlineGameView')
+  };
+  const menuBtn = document.getElementById('menuBtn');
+
+  function showView(name) {
+    for (const key in views) {
+      views[key].classList.toggle('visible', key === name);
     }
+    menuBtn.style.display = name === 'mainMenu' ? 'none' : 'block';
+  }
+
+  menuBtn.addEventListener('click', () => {
+    leaveOnlineFlow();
+    showView('mainMenu');
+  });
+
+  document.getElementById('playAiBtn').addEventListener('click', () => {
+    showView('localGameView');
+    initLocalGame();
+  });
+
+  document.getElementById('playOnlineBtn').addEventListener('click', () => {
+    showView('lobbyView');
+    enterLobby();
+  });
+
+  // =========================================================================
+  // Local "vs AI" mode
+  // =========================================================================
+  (function localMode() {
+    let state = freshState();
+    let aiLevel = 5;
+    const aiPlayer = 'O';
+    let locked = false;
+
+    const boardEl = document.getElementById('board');
+    const statusEl = document.getElementById('status');
+    const diffSel = document.getElementById('difficulty');
+    const newGameBtn = document.getElementById('newGame');
+
+    diffSel.addEventListener('change', () => {
+      aiLevel = parseInt(diffSel.value, 10);
+    });
+    newGameBtn.addEventListener('click', initLocalGameInternal);
+
+    function initLocalGameInternal() {
+      state = freshState();
+      locked = false;
+      aiLevel = parseInt(diffSel.value, 10);
+      render();
+      maybeAiMove();
+    }
+    window.initLocalGame = initLocalGameInternal;
+
+    function makeMove(bi, ci) {
+      if (locked || state.overallWinner) return;
+      state = applyMove(state, bi, ci, state.currentPlayer);
+      render();
+      if (!state.overallWinner) maybeAiMove();
+    }
+
+    function maybeAiMove() {
+      if (state.overallWinner) return;
+      if (state.currentPlayer !== aiPlayer) return;
+      locked = true;
+      render();
+      setTimeout(() => {
+        const [bi, ci] = chooseAiMove(state, aiLevel, aiPlayer);
+        locked = false;
+        makeMove(bi, ci);
+      }, 260);
+    }
+
+    function render() {
+      renderBoard(boardEl, state, { locked, onCellClick: locked ? null : makeMove });
+      if (state.overallWinner === 'X' || state.overallWinner === 'O') {
+        statusEl.textContent = `${state.overallWinner} wins the game!`;
+      } else if (state.overallWinner === 'D') {
+        statusEl.textContent = `It's a draw!`;
+      } else if (locked) {
+        statusEl.textContent = `AI is thinking...`;
+      } else {
+        statusEl.textContent = `${state.currentPlayer}'s turn`;
+      }
+    }
+  })();
+
+  // =========================================================================
+  // Online multiplayer (Firebase Realtime Database)
+  //
+  // No login system: DB rules are left open (test mode) so any client can
+  // read/write presence, match requests and games. Fine for a casual game
+  // with no sensitive data; would need real auth + rules to harden further.
+  // =========================================================================
+  const firebaseConfig = {
+    apiKey: "AIzaSyAt3XPHEFuvViIVkNUivibrmF2hP_SYSSo",
+    authDomain: "super-tic-tac-toe-97491.firebaseapp.com",
+    databaseURL: "https://super-tic-tac-toe-97491-default-rtdb.firebaseio.com",
+    projectId: "super-tic-tac-toe-97491",
+    storageBucket: "super-tic-tac-toe-97491.firebasestorage.app",
+    messagingSenderId: "719347804038",
+    appId: "1:719347804038:web:ad8a632f60de002306ae07"
+  };
+
+  let fbApp = null;
+  let db = null;
+  function getDb() {
+    if (!db) {
+      fbApp = firebase.initializeApp(firebaseConfig);
+      db = firebase.database();
+    }
+    return db;
+  }
+
+  const clientId = (() => {
+    let id = sessionStorage.getItem('rits_clientId');
+    if (!id) {
+      id = crypto.randomUUID();
+      sessionStorage.setItem('rits_clientId', id);
+    }
+    return id;
+  })();
+
+  let myName = sessionStorage.getItem('rits_name') || null;
+
+  let presenceRef = null;
+  let myRequestsRef = null;
+  let myPlayerGameRef = null;
+  let usersListRef = null;
+  let currentGameId = null;
+  let gameRef = null;
+  let myMark = null; // 'X' or 'O' in the current online game
+
+  const usernameCard = document.getElementById('usernameCard');
+  const onlineUsersCard = document.getElementById('onlineUsersCard');
+  const usernameForm = document.getElementById('usernameForm');
+  const usernameInput = document.getElementById('usernameInput');
+  const usernameError = document.getElementById('usernameError');
+  const myNameTag = document.getElementById('myNameTag');
+  const userList = document.getElementById('userList');
+
+  const requestOverlay = document.getElementById('requestOverlay');
+  const requestText = document.getElementById('requestText');
+  const acceptRequestBtn = document.getElementById('acceptRequestBtn');
+  const declineRequestBtn = document.getElementById('declineRequestBtn');
+
+  const infoOverlay = document.getElementById('infoOverlay');
+  const infoText = document.getElementById('infoText');
+  const infoOkBtn = document.getElementById('infoOkBtn');
+
+  const onlineBoardEl = document.getElementById('onlineBoard');
+  const onlineStatusEl = document.getElementById('onlineStatus');
+  const onlineStatusExtraEl = document.getElementById('onlineStatusExtra');
+  const onlineOverBar = document.getElementById('onlineOverBar');
+  const onlineRematchBtn = document.getElementById('onlineRematchBtn');
+  const onlineMenuBtn = document.getElementById('onlineMenuBtn');
+
+  function showInfo(msg, onOk) {
+    infoText.textContent = msg;
+    infoOverlay.classList.add('visible');
+    infoOkBtn.onclick = () => {
+      infoOverlay.classList.remove('visible');
+      if (onOk) onOk();
+    };
+  }
+
+  function enterLobby() {
+    getDb();
+    if (myName) {
+      usernameCard.style.display = 'none';
+      onlineUsersCard.style.display = 'block';
+      goOnlineAs(myName);
+    } else {
+      usernameCard.style.display = 'block';
+      onlineUsersCard.style.display = 'none';
+      usernameInput.value = '';
+      usernameError.textContent = '';
+    }
+  }
+
+  usernameForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = usernameInput.value.trim();
+    if (!name) return;
+    usernameError.textContent = '';
+    getDb().ref('presence').once('value').then(snap => {
+      const taken = Object.values(snap.val() || {}).some(u => u.name.toLowerCase() === name.toLowerCase());
+      if (taken) {
+        usernameError.textContent = 'That username is already taken. Try another.';
+        return;
+      }
+      myName = name;
+      sessionStorage.setItem('rits_name', name);
+      usernameCard.style.display = 'none';
+      onlineUsersCard.style.display = 'block';
+      goOnlineAs(name);
+    });
+  });
+
+  function goOnlineAs(name) {
+    myNameTag.textContent = `Playing as: ${name}`;
+
+    presenceRef = getDb().ref('presence/' + clientId);
+    presenceRef.set({ name, ts: firebase.database.ServerValue.TIMESTAMP });
+    presenceRef.onDisconnect().remove();
+
+    usersListRef = getDb().ref('presence');
+    usersListRef.on('value', snap => {
+      const users = snap.val() || {};
+      userList.innerHTML = '';
+      const others = Object.entries(users).filter(([id]) => id !== clientId);
+      if (others.length === 0) {
+        const li = document.createElement('li');
+        li.className = 'empty';
+        li.textContent = 'No other players online right now.';
+        userList.appendChild(li);
+      } else {
+        others.forEach(([id, u]) => {
+          const li = document.createElement('li');
+          const span = document.createElement('span');
+          span.textContent = u.name;
+          const btn = document.createElement('button');
+          btn.textContent = 'Request Match';
+          btn.addEventListener('click', () => sendMatchRequest(id, u.name));
+          li.appendChild(span);
+          li.appendChild(btn);
+          userList.appendChild(li);
+        });
+      }
+    });
+
+    myRequestsRef = getDb().ref('matchRequests/' + clientId);
+    myRequestsRef.on('child_added', snap => {
+      const req = snap.val();
+      const reqId = snap.key;
+      requestText.textContent = `${req.fromName} has requested a match!`;
+      requestOverlay.classList.add('visible');
+
+      acceptRequestBtn.onclick = () => {
+        requestOverlay.classList.remove('visible');
+        createGame(clientId, myName, req.fromId, req.fromName);
+        getDb().ref('matchRequests/' + clientId + '/' + reqId).remove();
+      };
+      declineRequestBtn.onclick = () => {
+        requestOverlay.classList.remove('visible');
+        getDb().ref('matchRequests/' + clientId + '/' + reqId).remove();
+        getDb().ref('matchRequests/' + req.fromId + '/declinedFor_' + clientId).set(true);
+      };
+    });
+    // Detect our own outgoing requests being declined.
+    myRequestsRef.on('child_added', snap => {
+      if (snap.key.startsWith('declinedFor_')) {
+        showInfo('Your match request was declined.');
+        snap.ref.remove();
+      }
+    });
+
+    myPlayerGameRef = getDb().ref('playerGame/' + clientId);
+    myPlayerGameRef.on('value', snap => {
+      const gameId = snap.val();
+      if (gameId && gameId !== currentGameId) {
+        joinGame(gameId);
+      }
+    });
+  }
+
+  function sendMatchRequest(toId, toName) {
+    getDb().ref('matchRequests/' + toId).push({
+      fromId: clientId,
+      fromName: myName,
+      ts: firebase.database.ServerValue.TIMESTAMP
+    });
+  }
+
+  function createGame(id1, name1, id2, name2) {
+    const gameId = getDb().ref('games').push().key;
+    const xFirst = Math.random() < 0.5;
+    const players = xFirst
+      ? { X: id1, O: id2, names: { X: name1, O: name2 } }
+      : { X: id2, O: id1, names: { X: name2, O: name1 } };
+    const state = freshState();
+    getDb().ref('games/' + gameId).set({
+      players,
+      boards: state.boards,
+      boardWinners: state.boardWinners,
+      activeBoard: state.activeBoard,
+      currentPlayer: state.currentPlayer,
+      overallWinner: state.overallWinner,
+      rematch: {},
+      disconnected: null
+    }).then(() => {
+      getDb().ref('playerGame/' + id1).set(gameId);
+      getDb().ref('playerGame/' + id2).set(gameId);
+    });
+  }
+
+  function joinGame(gameId) {
+    currentGameId = gameId;
+    showView('onlineGameView');
+    if (gameRef) gameRef.off();
+    gameRef = getDb().ref('games/' + gameId);
+
+    gameRef.child('players').once('value', snap => {
+      const players = snap.val();
+      myMark = players.X === clientId ? 'X' : 'O';
+
+      const onDisconnectRef = gameRef.child('disconnected');
+      onDisconnectRef.onDisconnect().set(clientId);
+
+      gameRef.on('value', gsnap => {
+        const g = gsnap.val();
+        if (!g) return;
+        renderOnlineGame(g, players);
+      });
+    });
+  }
+
+  function renderOnlineGame(g, players) {
+    const state = {
+      boards: g.boards,
+      boardWinners: g.boardWinners,
+      activeBoard: g.activeBoard,
+      currentPlayer: g.currentPlayer,
+      overallWinner: g.overallWinner
+    };
+    const opponentMark = myMark === 'X' ? 'O' : 'X';
+    const opponentName = players.names[opponentMark];
+
+    if (g.disconnected && g.disconnected !== clientId) {
+      renderBoard(onlineBoardEl, state, { locked: true, onCellClick: null });
+      onlineStatusEl.textContent = 'Player disconnected';
+      onlineStatusExtraEl.textContent = '';
+      onlineOverBar.classList.remove('visible');
+      showInfo(`${opponentName} disconnected.`, () => {
+        cleanupGame();
+        showView('mainMenu');
+      });
+      return;
+    }
+
+    const myTurn = !g.overallWinner && g.currentPlayer === myMark;
+    renderBoard(onlineBoardEl, state, {
+      locked: !myTurn,
+      onCellClick: myTurn ? (bi, ci) => {
+        const next = applyMove(state, bi, ci, myMark);
+        gameRef.update({
+          boards: next.boards,
+          boardWinners: next.boardWinners,
+          activeBoard: next.activeBoard,
+          currentPlayer: next.currentPlayer,
+          overallWinner: next.overallWinner
+        });
+      } : null
+    });
+
+    if (g.overallWinner === 'X' || g.overallWinner === 'O') {
+      const iWon = g.overallWinner === myMark;
+      onlineStatusEl.textContent = iWon ? 'You win!' : `${opponentName} wins!`;
+      onlineOverBar.classList.add('visible');
+    } else if (g.overallWinner === 'D') {
+      onlineStatusEl.textContent = "It's a draw!";
+      onlineOverBar.classList.add('visible');
+    } else {
+      onlineStatusEl.textContent = myTurn ? 'Your turn' : `${opponentName}'s turn`;
+      onlineOverBar.classList.remove('visible');
+    }
+    onlineStatusExtraEl.textContent = `You are ${myMark} · vs ${opponentName}`;
+
+    const rematch = g.rematch || {};
+    if (g.overallWinner && rematch[clientId] && rematch[players.X === clientId ? players.O : players.X]) {
+      // Both players have opted to rematch: reset the board, keep same players/gameId.
+      const fresh = freshState();
+      const xFirst = Math.random() < 0.5;
+      const newPlayers = xFirst
+        ? { X: players.X, O: players.O, names: players.names }
+        : { X: players.O, O: players.X, names: { X: players.names.O, O: players.names.X } };
+      gameRef.update({
+        players: newPlayers,
+        boards: fresh.boards,
+        boardWinners: fresh.boardWinners,
+        activeBoard: fresh.activeBoard,
+        currentPlayer: fresh.currentPlayer,
+        overallWinner: fresh.overallWinner,
+        rematch: {}
+      });
+    }
+  }
+
+  onlineRematchBtn.addEventListener('click', () => {
+    if (!gameRef) return;
+    gameRef.child('rematch/' + clientId).set(true);
+    onlineRematchBtn.disabled = true;
+    onlineStatusExtraEl.textContent = 'Waiting for opponent to rematch...';
+  });
+
+  onlineMenuBtn.addEventListener('click', () => {
+    leaveOnlineFlow();
+    showView('mainMenu');
+  });
+
+  function cleanupGame() {
+    if (gameRef) {
+      gameRef.off();
+      gameRef.child('disconnected').onDisconnect().cancel();
+      gameRef = null;
+    }
+    currentGameId = null;
+    myMark = null;
+    onlineRematchBtn.disabled = false;
+  }
+
+  function leaveOnlineFlow() {
+    if (currentGameId && gameRef) {
+      gameRef.child('disconnected').set(clientId);
+    }
+    cleanupGame();
+    if (myPlayerGameRef) { myPlayerGameRef.off(); myPlayerGameRef.remove(); myPlayerGameRef = null; }
+    if (usersListRef) { usersListRef.off(); usersListRef = null; }
+    if (myRequestsRef) { myRequestsRef.off(); myRequestsRef = null; }
+    if (presenceRef) { presenceRef.onDisconnect().cancel(); presenceRef.remove(); presenceRef = null; }
   }
 
   // init
-  mode = modeSel.value;
-  aiLevel = parseInt(diffSel.value, 10);
-  aiOptionsEl.style.display = mode === 'ai' ? 'flex' : 'none';
-  initGame();
+  showView('mainMenu');
 })();
 </script>
 </body>
