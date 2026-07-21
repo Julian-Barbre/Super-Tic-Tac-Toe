@@ -414,6 +414,30 @@
     };
   }
 
+  // Firebase Realtime Database deletes any key whose value is null, so a
+  // freshly-initialized board (all cells null) would get stripped down to
+  // nothing on write. Encode "empty" as '' for storage and decode back to
+  // null for the local state shape everywhere else in the app.
+  function encodeStateForFirebase(state) {
+    return {
+      boards: state.boards.map(b => b.map(c => (c === null ? '' : c))),
+      boardWinners: state.boardWinners.map(w => (w === null ? '' : w)),
+      activeBoard: state.activeBoard === null ? -1 : state.activeBoard,
+      currentPlayer: state.currentPlayer,
+      overallWinner: state.overallWinner === null ? '' : state.overallWinner
+    };
+  }
+
+  function decodeStateFromFirebase(g) {
+    return {
+      boards: g.boards.map(b => b.map(c => (c === '' ? null : c))),
+      boardWinners: g.boardWinners.map(w => (w === '' ? null : w)),
+      activeBoard: g.activeBoard === -1 ? null : g.activeBoard,
+      currentPlayer: g.currentPlayer,
+      overallWinner: g.overallWinner === '' ? null : g.overallWinner
+    };
+  }
+
   function evaluateHeuristic(state, player, opponent) {
     // Simple heuristic: count sub-boards won, weighted by center/corner, plus meta-line potential.
     let score = 0;
@@ -842,16 +866,16 @@
     const players = xFirst
       ? { X: id1, O: id2, names: { X: name1, O: name2 } }
       : { X: id2, O: id1, names: { X: name2, O: name1 } };
-    const state = freshState();
+    const encoded = encodeStateForFirebase(freshState());
     getDb().ref('games/' + gameId).set({
       players,
-      boards: state.boards,
-      boardWinners: state.boardWinners,
-      activeBoard: state.activeBoard,
-      currentPlayer: state.currentPlayer,
-      overallWinner: state.overallWinner,
+      boards: encoded.boards,
+      boardWinners: encoded.boardWinners,
+      activeBoard: encoded.activeBoard,
+      currentPlayer: encoded.currentPlayer,
+      overallWinner: encoded.overallWinner,
       rematch: {},
-      disconnected: null
+      disconnected: ''
     }).then(() => {
       getDb().ref('playerGame/' + id1).set(gameId);
       getDb().ref('playerGame/' + id2).set(gameId);
@@ -880,13 +904,7 @@
   }
 
   function renderOnlineGame(g, players) {
-    const state = {
-      boards: g.boards,
-      boardWinners: g.boardWinners,
-      activeBoard: g.activeBoard,
-      currentPlayer: g.currentPlayer,
-      overallWinner: g.overallWinner
-    };
+    const state = decodeStateFromFirebase(g);
     const opponentMark = myMark === 'X' ? 'O' : 'X';
     const opponentName = players.names[opponentMark];
 
@@ -907,12 +925,13 @@
       locked: !myTurn,
       onCellClick: myTurn ? (bi, ci) => {
         const next = applyMove(state, bi, ci, myMark);
+        const encoded = encodeStateForFirebase(next);
         gameRef.update({
-          boards: next.boards,
-          boardWinners: next.boardWinners,
-          activeBoard: next.activeBoard,
-          currentPlayer: next.currentPlayer,
-          overallWinner: next.overallWinner
+          boards: encoded.boards,
+          boardWinners: encoded.boardWinners,
+          activeBoard: encoded.activeBoard,
+          currentPlayer: encoded.currentPlayer,
+          overallWinner: encoded.overallWinner
         });
       } : null
     });
@@ -933,18 +952,18 @@
     const rematch = g.rematch || {};
     if (g.overallWinner && rematch[clientId] && rematch[players.X === clientId ? players.O : players.X]) {
       // Both players have opted to rematch: reset the board, keep same players/gameId.
-      const fresh = freshState();
+      const encoded = encodeStateForFirebase(freshState());
       const xFirst = Math.random() < 0.5;
       const newPlayers = xFirst
         ? { X: players.X, O: players.O, names: players.names }
         : { X: players.O, O: players.X, names: { X: players.names.O, O: players.names.X } };
       gameRef.update({
         players: newPlayers,
-        boards: fresh.boards,
-        boardWinners: fresh.boardWinners,
-        activeBoard: fresh.activeBoard,
-        currentPlayer: fresh.currentPlayer,
-        overallWinner: fresh.overallWinner,
+        boards: encoded.boards,
+        boardWinners: encoded.boardWinners,
+        activeBoard: encoded.activeBoard,
+        currentPlayer: encoded.currentPlayer,
+        overallWinner: encoded.overallWinner,
         rematch: {}
       });
     }
