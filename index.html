@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Super Tic-Tac-Toe</title>
+<style>
+  :root {
+    --bg: #1b1e27;
+    --panel: #262a37;
+    --line: #3d4257;
+    --x-color: #ff6b6b;
+    --o-color: #4dabf7;
+    --accent: #ffd43b;
+    --text: #e8e9ee;
+  }
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', Arial, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px;
+    margin: 0;
+  }
+  h1 { margin: 10px 0; }
+  #controls {
+    background: var(--panel);
+    padding: 14px 20px;
+    border-radius: 10px;
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-bottom: 16px;
+  }
+  #controls label { font-size: 14px; margin-right: 6px; }
+  select, button {
+    background: #333849;
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  button:hover, select:hover { border-color: var(--accent); }
+  #status {
+    font-size: 18px;
+    font-weight: 600;
+    min-height: 26px;
+    margin-bottom: 12px;
+    text-align: center;
+  }
+  #board {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+    gap: 8px;
+    background: var(--line);
+    padding: 8px;
+    border-radius: 12px;
+    width: min(92vw, 560px);
+    aspect-ratio: 1 / 1;
+  }
+  .subboard {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+    gap: 4px;
+    background: var(--panel);
+    border-radius: 8px;
+    padding: 4px;
+    position: relative;
+    transition: background 0.2s;
+  }
+  .subboard.active {
+    background: #33394d;
+    box-shadow: 0 0 0 2px var(--accent) inset;
+  }
+  .subboard.won-X { background: rgba(255,107,107,0.3); }
+  .subboard.won-O { background: rgba(77,171,247,0.3); }
+  .subboard.won-D { background: rgba(255,255,255,0.1); }
+  .cell {
+    background: #20232e;
+    border-radius: 5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: clamp(14px, 3.2vw, 22px);
+    font-weight: 700;
+    cursor: pointer;
+    aspect-ratio: 1 / 1;
+    user-select: none;
+    transition: background 0.15s, transform 0.1s;
+  }
+  .cell:hover:not(.taken):not(.disabled) { background: #2c3040; }
+  .cell.taken, .cell.disabled { cursor: default; }
+  .cell.X { color: var(--x-color); }
+  .cell.O { color: var(--o-color); }
+  .subboard.won-X::after,
+  .subboard.won-O::after {
+    content: attr(data-mark);
+    position: absolute;
+    top: -10px;
+    right: -10px;
+    width: clamp(26px, 6vw, 34px);
+    height: clamp(26px, 6vw, 34px);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: clamp(15px, 3.4vw, 20px);
+    font-weight: 800;
+    background: var(--panel);
+    box-shadow: 0 0 0 2px var(--bg);
+    opacity: 1;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .subboard.won-X::after { color: var(--x-color); }
+  .subboard.won-O::after { color: var(--o-color); }
+  #board.locked .cell { cursor: default; }
+  footer {
+    margin-top: 14px;
+    font-size: 12px;
+    opacity: 0.6;
+  }
+</style>
+</head>
+<body>
+<h1>Super Tic-Tac-Toe</h1>
+
+<div id="controls">
+  <div>
+    <label for="mode">Mode</label>
+    <select id="mode">
+      <option value="pvp">2 Players</option>
+      <option value="ai">Vs AI</option>
+    </select>
+  </div>
+  <div id="aiOptions">
+    <label for="difficulty">AI Difficulty</label>
+    <select id="difficulty">
+      <option value="1">1 - Random</option>
+      <option value="2">2 - Easy</option>
+      <option value="3">3 - Medium</option>
+      <option value="4">4 - Hard</option>
+      <option value="5">5 - Perfect</option>
+    </select>
+  </div>
+  <button id="newGame">New Game</button>
+</div>
+
+<div id="status"></div>
+<div id="board"></div>
+<footer>Win 3 small boards in a row to win the game. Your cell position sends the opponent to that sub-board.</footer>
+
+<script>
+(function () {
+  const WIN_LINES = [
+    [0,1,2],[3,4,5],[6,7,8],
+    [0,3,6],[1,4,7],[2,5,8],
+    [0,4,8],[2,4,6]
+  ];
+
+  // Game state
+  let boards;       // 9 arrays of 9 cells: null | 'X' | 'O'
+  let boardWinners; // 9 entries: null | 'X' | 'O' | 'D'
+  let activeBoard;  // index 0-8 or null (any board allowed)
+  let currentPlayer; // 'X' or 'O'
+  let overallWinner; // null | 'X' | 'O' | 'D'
+  let mode = 'pvp';
+  let aiLevel = 5;
+  let aiPlayer = 'O';
+  let locked = false;
+
+  const boardEl = document.getElementById('board');
+  const statusEl = document.getElementById('status');
+  const modeSel = document.getElementById('mode');
+  const diffSel = document.getElementById('difficulty');
+  const aiOptionsEl = document.getElementById('aiOptions');
+  const newGameBtn = document.getElementById('newGame');
+
+  modeSel.addEventListener('change', () => {
+    mode = modeSel.value;
+    aiOptionsEl.style.display = mode === 'ai' ? 'flex' : 'none';
+    initGame();
+  });
+  diffSel.addEventListener('change', () => {
+    aiLevel = parseInt(diffSel.value, 10);
+  });
+  newGameBtn.addEventListener('click', initGame);
+
+  function initGame() {
+    boards = Array.from({ length: 9 }, () => Array(9).fill(null));
+    boardWinners = Array(9).fill(null);
+    activeBoard = null;
+    currentPlayer = 'X';
+    overallWinner = null;
+    locked = false;
+    render();
+    updateStatus();
+    maybeAiMove();
+  }
+
+  function checkWinner(cells) {
+    for (const [a, b, c] of WIN_LINES) {
+      if (cells[a] && cells[a] === cells[b] && cells[b] === cells[c]) {
+        return cells[a];
+      }
+    }
+    if (cells.every(c => c !== null)) return 'D';
+    return null;
+  }
+
+  function getMetaCells() {
+    return boardWinners.map(w => (w === 'D' ? null : w));
+  }
+
+  function checkOverallWinner() {
+    const meta = getMetaCells();
+    const w = checkWinner(meta);
+    if (w) return w;
+    // if metaCells has nulls but no board still playable, it's a draw
+    return null;
+  }
+
+  function isBoardFull(cells) {
+    return cells.every(c => c !== null);
+  }
+
+  function legalMoves(state) {
+    const { boards, activeBoard } = state;
+    const moves = [];
+    const boardIndices = (activeBoard !== null && !isBoardFull(boards[activeBoard]))
+      ? [activeBoard]
+      : boards.map((b, i) => (isBoardFull(b) ? -1 : i)).filter(i => i !== -1);
+    for (const bi of boardIndices) {
+      for (let ci = 0; ci < 9; ci++) {
+        if (boards[bi][ci] === null) moves.push([bi, ci]);
+      }
+    }
+    return moves;
+  }
+
+  function cloneState() {
+    return {
+      boards: boards.map(b => b.slice()),
+      boardWinners: boardWinners.slice(),
+      activeBoard,
+      currentPlayer,
+      overallWinner
+    };
+  }
+
+  function applyMove(state, bi, ci, player) {
+    const s = {
+      boards: state.boards.map(b => b.slice()),
+      boardWinners: state.boardWinners.slice(),
+      activeBoard: state.activeBoard,
+      currentPlayer: state.currentPlayer,
+      overallWinner: state.overallWinner
+    };
+    s.boards[bi][ci] = player;
+    // A sub-board's winner is locked in the first time it's decided; further moves in an
+    // already-decided board (it was re-sent there) can still fill cells but never change
+    // who claimed it, even if they complete a new three-in-a-row.
+    if (!s.boardWinners[bi]) {
+      const w = checkWinner(s.boards[bi]);
+      if (w) s.boardWinners[bi] = w;
+    }
+
+    const meta = s.boardWinners.map(x => (x === 'D' ? null : x));
+    const overall = checkWinner(meta);
+    if (overall) {
+      s.overallWinner = overall;
+    } else if (s.boardWinners.every(x => x !== null)) {
+      s.overallWinner = 'D';
+    } else {
+      s.overallWinner = null;
+    }
+
+    s.activeBoard = (!s.overallWinner && !isBoardFull(s.boards[ci])) ? ci : null;
+    s.currentPlayer = player === 'X' ? 'O' : 'X';
+    return s;
+  }
+
+  function makeMove(bi, ci) {
+    if (locked || overallWinner) return;
+    if (boards[bi][ci] !== null) return;
+    if (isBoardFull(boards[bi])) return;
+    if (activeBoard !== null && activeBoard !== bi) return;
+
+    const s = applyMove(
+      { boards, boardWinners, activeBoard, currentPlayer, overallWinner },
+      bi, ci, currentPlayer
+    );
+    boards = s.boards;
+    boardWinners = s.boardWinners;
+    activeBoard = s.activeBoard;
+    currentPlayer = s.currentPlayer;
+    overallWinner = s.overallWinner;
+
+    render();
+    updateStatus();
+
+    if (!overallWinner) maybeAiMove();
+  }
+
+  function maybeAiMove() {
+    if (mode !== 'ai' || overallWinner) return;
+    if (currentPlayer !== aiPlayer) return;
+    locked = true;
+    updateStatus();
+    setTimeout(() => {
+      const state = { boards, boardWinners, activeBoard, currentPlayer, overallWinner };
+      const [bi, ci] = chooseAiMove(state, aiLevel, aiPlayer);
+      locked = false;
+      makeMove(bi, ci);
+    }, 260);
+  }
+
+  // ---------- AI ----------
+
+  function chooseAiMove(state, level, player) {
+    const moves = legalMoves(state);
+    if (moves.length === 0) return null;
+
+    if (level === 1) {
+      return moves[Math.floor(Math.random() * moves.length)];
+    }
+
+    // depth scaling by level for imperfect-but-decent play.
+    // Level 5 searches to full game end once few enough moves remain (true perfect play in
+    // the endgame), and otherwise searches as deep as is practical given branching factor.
+    const emptyCount = state.boards.reduce((sum, b) => sum + b.filter(c => c === null).length, 0);
+    const depthMap = {
+      2: 1,
+      3: 2,
+      4: 3,
+      5: emptyCount <= 12 ? emptyCount : (emptyCount <= 30 ? 5 : 4)
+    };
+    let depth = depthMap[level];
+
+    // For level 2-4, mix in some randomness to keep them beatable.
+    const randomness = { 2: 0.5, 3: 0.25, 4: 0.08, 5: 0 }[level];
+    if (Math.random() < randomness) {
+      return moves[Math.floor(Math.random() * moves.length)];
+    }
+
+    let bestScore = -Infinity;
+    let bestMoves = [];
+    const opponent = player === 'X' ? 'O' : 'X';
+
+    for (const [bi, ci] of moves) {
+      const next = applyMove(state, bi, ci, player);
+      const score = minimax(next, depth - 1, -Infinity, Infinity, false, player, opponent, 1);
+      if (score > bestScore) {
+        bestScore = score;
+        bestMoves = [[bi, ci]];
+      } else if (score === bestScore) {
+        bestMoves.push([bi, ci]);
+      }
+    }
+    return bestMoves[Math.floor(Math.random() * bestMoves.length)];
+  }
+
+  function evaluateHeuristic(state, player, opponent) {
+    // Simple heuristic: count sub-boards won, weighted by center/corner, plus meta-line potential.
+    let score = 0;
+    const weight = [3, 2, 3, 2, 4, 2, 3, 2, 3];
+    for (let i = 0; i < 9; i++) {
+      if (state.boardWinners[i] === player) score += 10 * weight[i];
+      else if (state.boardWinners[i] === opponent) score -= 10 * weight[i];
+    }
+    const meta = state.boardWinners.map(w => (w === 'D' ? null : w));
+    for (const line of WIN_LINES) {
+      const vals = line.map(i => meta[i]);
+      const pCount = vals.filter(v => v === player).length;
+      const oCount = vals.filter(v => v === opponent).length;
+      if (pCount > 0 && oCount === 0) score += pCount * pCount * 5;
+      if (oCount > 0 && pCount === 0) score -= oCount * oCount * 5;
+    }
+    return score;
+  }
+
+  function minimax(state, depth, alpha, beta, maximizing, player, opponent, ply) {
+    if (state.overallWinner === player) return 1000 - ply;
+    if (state.overallWinner === opponent) return -1000 + ply;
+    if (state.overallWinner === 'D') return 0;
+    if (depth <= 0) return evaluateHeuristic(state, player, opponent);
+
+    const moves = legalMoves(state);
+    if (moves.length === 0) return evaluateHeuristic(state, player, opponent);
+
+    if (maximizing) {
+      let best = -Infinity;
+      for (const [bi, ci] of moves) {
+        const next = applyMove(state, bi, ci, player);
+        const val = minimax(next, depth - 1, alpha, beta, false, player, opponent, ply + 1);
+        best = Math.max(best, val);
+        alpha = Math.max(alpha, val);
+        if (beta <= alpha) break;
+      }
+      return best;
+    } else {
+      let best = Infinity;
+      for (const [bi, ci] of moves) {
+        const next = applyMove(state, bi, ci, opponent);
+        const val = minimax(next, depth - 1, alpha, beta, true, player, opponent, ply + 1);
+        best = Math.min(best, val);
+        beta = Math.min(beta, val);
+        if (beta <= alpha) break;
+      }
+      return best;
+    }
+  }
+
+  // ---------- Rendering ----------
+
+  function render() {
+    boardEl.innerHTML = '';
+    boardEl.classList.toggle('locked', locked || !!overallWinner);
+
+    for (let bi = 0; bi < 9; bi++) {
+      const sub = document.createElement('div');
+      sub.className = 'subboard';
+      const winner = boardWinners[bi];
+      const isActive = !overallWinner && !locked
+        && (activeBoard === null || activeBoard === bi)
+        && !isBoardFull(boards[bi]);
+
+      if (winner === 'X') { sub.classList.add('won-X'); sub.dataset.mark = 'X'; }
+      else if (winner === 'O') { sub.classList.add('won-O'); sub.dataset.mark = 'O'; }
+      else if (winner === 'D') { sub.classList.add('won-D'); sub.dataset.mark = ''; }
+      if (isActive) sub.classList.add('active');
+
+      for (let ci = 0; ci < 9; ci++) {
+        const cell = document.createElement('div');
+        const val = boards[bi][ci];
+        cell.className = 'cell';
+        if (val) {
+          cell.classList.add(val, 'taken');
+          cell.textContent = val;
+        }
+        if (!isActive || val) cell.classList.add('disabled');
+        cell.addEventListener('click', () => makeMove(bi, ci));
+        sub.appendChild(cell);
+      }
+      boardEl.appendChild(sub);
+    }
+  }
+
+  function updateStatus() {
+    if (overallWinner === 'X' || overallWinner === 'O') {
+      statusEl.textContent = `${overallWinner} wins the game!`;
+    } else if (overallWinner === 'D') {
+      statusEl.textContent = `It's a draw!`;
+    } else if (locked) {
+      statusEl.textContent = `AI is thinking...`;
+    } else {
+      statusEl.textContent = `${currentPlayer}'s turn` + (mode === 'ai' && currentPlayer === aiPlayer ? '' : '');
+    }
+  }
+
+  // init
+  mode = modeSel.value;
+  aiLevel = parseInt(diffSel.value, 10);
+  aiOptionsEl.style.display = mode === 'ai' ? 'flex' : 'none';
+  initGame();
+})();
+</script>
+</body>
+</html>
