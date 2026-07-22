@@ -719,9 +719,12 @@
     flappy: {
       title: 'Flappy Bird',
       desc: 'Tap, click, or press Space to flap. Avoid the pipes and the ground.',
-      modes: ['flappy']
+      modes: ['flappy', 'online']
     }
   };
+
+  let selectedGameKey = null;
+  let currentOnlineGame = null;
 
   const submenuTitle = document.getElementById('submenuTitle');
   const submenuDesc = document.getElementById('submenuDesc');
@@ -732,6 +735,7 @@
 
   document.querySelectorAll('.gameCard').forEach(card => {
     card.addEventListener('click', () => {
+      selectedGameKey = card.dataset.game;
       const game = GAMES[card.dataset.game];
       submenuTitle.textContent = game.title;
       submenuDesc.textContent = game.desc;
@@ -755,7 +759,7 @@
 
   playOnlineBtn.addEventListener('click', () => {
     showView('lobbyView');
-    enterLobby();
+    enterLobby(selectedGameKey);
   });
 
   // =========================================================================
@@ -907,7 +911,8 @@
     };
   }
 
-  function enterLobby() {
+  function enterLobby(gameKey) {
+    currentOnlineGame = gameKey;
     getDb();
     if (myName) {
       usernameCard.style.display = 'none';
@@ -941,10 +946,11 @@
   });
 
   function goOnlineAs(name) {
-    myNameTag.textContent = `Playing as: ${name}`;
+    const gameTitle = (GAMES[currentOnlineGame] || {}).title || '';
+    myNameTag.textContent = `Playing as: ${name} · Queuing for ${gameTitle}`;
 
     presenceRef = getDb().ref('presence/' + clientId);
-    presenceRef.set({ name, ts: firebase.database.ServerValue.TIMESTAMP });
+    presenceRef.set({ name, game: currentOnlineGame, ts: firebase.database.ServerValue.TIMESTAMP });
     presenceRef.onDisconnect().remove();
 
     usersListRef = getDb().ref('presence');
@@ -961,7 +967,8 @@
         others.forEach(([id, u]) => {
           const li = document.createElement('li');
           const span = document.createElement('span');
-          span.textContent = u.name;
+          const theirGameTitle = (GAMES[u.game] || {}).title || u.game || '';
+          span.textContent = theirGameTitle ? `${u.name} (${theirGameTitle})` : u.name;
           const btn = document.createElement('button');
           btn.textContent = 'Request Match';
           btn.addEventListener('click', () => sendMatchRequest(id, u.name));
@@ -981,7 +988,7 @@
 
       acceptRequestBtn.onclick = () => {
         requestOverlay.classList.remove('visible');
-        createGame(clientId, myName, req.fromId, req.fromName);
+        createGame(clientId, myName, req.fromId, req.fromName, req.fromGame);
         getDb().ref('matchRequests/' + clientId + '/' + reqId).remove();
       };
       declineRequestBtn.onclick = () => {
@@ -1002,7 +1009,13 @@
     myPlayerGameRef.on('value', snap => {
       const gameId = snap.val();
       if (gameId && gameId !== currentGameId) {
-        joinGame(gameId);
+        getDb().ref('games/' + gameId + '/type').once('value').then(tsnap => {
+          if (tsnap.val() === 'flappy') {
+            window.location.href = 'flappy-bird.html?gameId=' + gameId;
+          } else {
+            joinGame(gameId);
+          }
+        });
       }
     });
   }
@@ -1011,18 +1024,44 @@
     getDb().ref('matchRequests/' + toId).push({
       fromId: clientId,
       fromName: myName,
+      fromGame: currentOnlineGame,
       ts: firebase.database.ServerValue.TIMESTAMP
     });
   }
 
-  function createGame(id1, name1, id2, name2) {
+  function createGame(id1, name1, id2, name2, gameType) {
     const gameId = getDb().ref('games').push().key;
+
+    if (gameType === 'flappy') {
+      const aFirst = Math.random() < 0.5;
+      const players = aFirst
+        ? { A: id1, B: id2, names: { A: name1, B: name2 } }
+        : { A: id2, B: id1, names: { A: name2, B: name1 } };
+      getDb().ref('games/' + gameId).set({
+        type: 'flappy',
+        players,
+        seed: Math.floor(Math.random() * 1e9),
+        roundId: 1,
+        ready: {},
+        rematch: {},
+        live: {
+          A: { y: 0, score: 0, alive: true },
+          B: { y: 0, score: 0, alive: true }
+        }
+      }).then(() => {
+        getDb().ref('playerGame/' + id1).set(gameId);
+        getDb().ref('playerGame/' + id2).set(gameId);
+      });
+      return;
+    }
+
     const xFirst = Math.random() < 0.5;
     const players = xFirst
       ? { X: id1, O: id2, names: { X: name1, O: name2 } }
       : { X: id2, O: id1, names: { X: name2, O: name1 } };
     const encoded = encodeStateForFirebase(freshState());
     getDb().ref('games/' + gameId).set({
+      type: 'tictactoe',
       players,
       boards: encoded.boards,
       boardWinners: encoded.boardWinners,

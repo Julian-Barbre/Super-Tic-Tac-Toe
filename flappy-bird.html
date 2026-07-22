@@ -97,6 +97,8 @@
   #overlay button:hover { filter: brightness(1.08); }
   footer { margin-top: 14px; font-size: 12px; opacity: 0.6; text-align: center; }
 </style>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 </head>
 <body>
 
@@ -138,6 +140,11 @@
     birdWing: '#e8e9ee'
   };
 
+  const BIRD_COLORS = {
+    yellow: { body: '#ffd43b', wing: '#e8e9ee' },
+    green: { body: '#39e05c', wing: '#eafff0' }
+  };
+
   const GRAVITY = 1500;      // px/s^2
   const FLAP_VELOCITY = -430; // px/s
   const PIPE_GAP = 118;
@@ -150,6 +157,159 @@
 
   let W, H, DPR;
   let bird, pipes, score, best, running, gameOver, started, groundOffset;
+  let rand = Math.random;
+
+  function mulberry32(seed) {
+    return function () {
+      seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // ===========================================================================
+  // Online multiplayer (Firebase Realtime Database) — activated via ?gameId=
+  // ===========================================================================
+  const urlParams = new URLSearchParams(window.location.search);
+  const ONLINE_GAME_ID = urlParams.get('gameId');
+  const clientId = sessionStorage.getItem('rits_clientId');
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyAt3XPHEFuvViIVkNUivibrmF2hP_SYSSo",
+    authDomain: "super-tic-tac-toe-97491.firebaseapp.com",
+    databaseURL: "https://super-tic-tac-toe-97491-default-rtdb.firebaseio.com",
+    projectId: "super-tic-tac-toe-97491",
+    storageBucket: "super-tic-tac-toe-97491.firebasestorage.app",
+    messagingSenderId: "719347804038",
+    appId: "1:719347804038:web:ad8a632f60de002306ae07"
+  };
+  let fbDbInst = null;
+  function fbDb() {
+    if (!fbDbInst) { firebase.initializeApp(firebaseConfig); fbDbInst = firebase.database(); }
+    return fbDbInst;
+  }
+
+  let gameRef = null;
+  let myRole = null, opponentRole = null, opponentName = '';
+  let myColorKey = 'yellow', oppColorKey = 'green';
+  let seed = 0, roundId = 1, currentRoundId = null;
+  let matchStarted = false;
+  let oppData = null;
+  let liveWriteAccum = 0;
+
+  function pushLiveState() {
+    if (!ONLINE_GAME_ID || !gameRef) return;
+    gameRef.child('live/' + myRole).set({ y: bird.y, score, alive: !gameOver });
+  }
+
+  function startRound() {
+    rand = mulberry32(seed + roundId);
+    resize();
+    reset();
+    overlay.classList.add('hidden');
+    started = true;
+    running = true;
+    gameOver = false;
+    liveWriteAccum = 0;
+    startBtn.disabled = false;
+    pushLiveState();
+  }
+
+  function maybeFinishMatch() {
+    if (!gameOver) return;
+    const oppAlive = oppData ? oppData.alive : true;
+    if (oppAlive) {
+      overlayTitle.textContent = 'Waiting for opponent...';
+      overlaySub.textContent = `Your score: ${score}`;
+      overlay.classList.remove('hidden');
+      startBtn.disabled = true;
+      return;
+    }
+    const oppScore = oppData ? (oppData.score || 0) : 0;
+    overlay.classList.remove('hidden');
+    startBtn.disabled = false;
+    startBtn.textContent = 'Play Again';
+    if (score > oppScore) overlayTitle.textContent = 'You win!';
+    else if (score < oppScore) overlayTitle.textContent = opponentName + ' wins!';
+    else overlayTitle.textContent = "It's a tie!";
+    overlaySub.textContent = `You: ${score}  ·  ${opponentName}: ${oppScore}`;
+  }
+
+  function initOnline() {
+    if (!clientId) {
+      overlayTitle.textContent = 'Match error';
+      overlaySub.textContent = 'Open this page from the online lobby.';
+      return;
+    }
+    gameRef = fbDb().ref('games/' + ONLINE_GAME_ID);
+    gameRef.once('value').then(snap => {
+      const g = snap.val();
+      if (!g) {
+        overlayTitle.textContent = 'Match not found';
+        overlaySub.textContent = '';
+        return;
+      }
+      myRole = g.players.A === clientId ? 'A' : 'B';
+      opponentRole = myRole === 'A' ? 'B' : 'A';
+      myColorKey = myRole === 'A' ? 'yellow' : 'green';
+      oppColorKey = myRole === 'A' ? 'green' : 'yellow';
+      opponentName = g.players.names[opponentRole];
+      seed = g.seed;
+      roundId = g.roundId || 1;
+      currentRoundId = roundId;
+
+      overlayTitle.textContent = 'Vs ' + opponentName;
+      overlaySub.textContent = 'Tap Start when ready';
+      startBtn.textContent = 'Start';
+      startBtn.disabled = false;
+
+      gameRef.child('live/' + myRole).onDisconnect().update({ alive: false, left: true });
+
+      gameRef.child('roundId').on('value', rsnap => {
+        const rid = rsnap.val();
+        if (rid && rid !== currentRoundId) {
+          currentRoundId = rid;
+          roundId = rid;
+          gameRef.child('seed').once('value').then(ssnap => {
+            seed = ssnap.val();
+            startRound();
+          });
+        }
+      });
+
+      gameRef.child('live/' + opponentRole).on('value', lsnap => {
+        oppData = lsnap.val();
+        if (oppData && oppData.left && running) {
+          endGame();
+        }
+        if (gameOver && matchStarted) maybeFinishMatch();
+      });
+
+      gameRef.child('ready').on('value', rsnap => {
+        const r = rsnap.val() || {};
+        if (r.A && r.B && !matchStarted) {
+          matchStarted = true;
+          startRound();
+        }
+      });
+
+      gameRef.child('rematch').on('value', rsnap => {
+        const r = rsnap.val() || {};
+        if (r.A && r.B && myRole === 'A') {
+          gameRef.update({
+            seed: Math.floor(Math.random() * 1e9),
+            roundId: roundId + 1,
+            rematch: {},
+            live: {
+              A: { y: 0, score: 0, alive: true },
+              B: { y: 0, score: 0, alive: true }
+            }
+          });
+        }
+      });
+    });
+  }
 
   function resize() {
     const rect = gameWrap.getBoundingClientRect();
@@ -183,13 +343,14 @@
   function makePipe(x) {
     const margin = 60;
     const playH = H - GROUND_HEIGHT;
-    const gapCenter = margin + Math.random() * (playH - margin * 2 - PIPE_GAP) + PIPE_GAP / 2;
+    const gapCenter = margin + rand() * (playH - margin * 2 - PIPE_GAP) + PIPE_GAP / 2;
     return { x, gapCenter, passed: false };
   }
 
   function flap() {
     if (gameOver) return;
     if (!started) {
+      if (ONLINE_GAME_ID) return;
       started = true;
       running = true;
       overlay.classList.add('hidden');
@@ -200,6 +361,11 @@
   function endGame() {
     running = false;
     gameOver = true;
+    if (ONLINE_GAME_ID) {
+      pushLiveState();
+      maybeFinishMatch();
+      return;
+    }
     if (score > best) {
       best = score;
       localStorage.setItem('flappy_best', String(best));
@@ -224,6 +390,14 @@
   function update(dt) {
     bird.vy += GRAVITY * dt;
     bird.y += bird.vy * dt;
+
+    if (ONLINE_GAME_ID) {
+      liveWriteAccum += dt;
+      if (liveWriteAccum >= 0.08) {
+        liveWriteAccum = 0;
+        pushLiveState();
+      }
+    }
 
     groundOffset = (groundOffset + PIPE_SPEED * dt) % 24;
 
@@ -326,14 +500,22 @@
       ctx.fillRect(x, H - GROUND_HEIGHT + 8, 12, 4);
     }
 
-    // bird
+    // bird(s)
     const birdX = W * BIRD_X_RATIO;
-    const angle = Math.max(-0.5, Math.min(0.9, bird.vy / 700));
+    if (ONLINE_GAME_ID && oppData) {
+      drawBirdAt(birdX, oppData.y, 0, BIRD_COLORS[oppColorKey], 0.8);
+    }
+    drawBirdAt(birdX, bird.y, bird.vy, BIRD_COLORS[myColorKey], 1);
+  }
+
+  function drawBirdAt(x, y, vy, color, alpha) {
+    const angle = Math.max(-0.5, Math.min(0.9, vy / 700));
     ctx.save();
-    ctx.translate(birdX, bird.y);
+    ctx.globalAlpha = alpha;
+    ctx.translate(x, y);
     ctx.rotate(angle);
     ctx.beginPath();
-    ctx.fillStyle = COLORS.bird;
+    ctx.fillStyle = color.body;
     ctx.strokeStyle = COLORS.birdOutline;
     ctx.lineWidth = 2.5;
     ctx.arc(0, 0, BIRD_RADIUS, 0, Math.PI * 2);
@@ -341,7 +523,7 @@
     ctx.stroke();
     // wing
     ctx.beginPath();
-    ctx.fillStyle = COLORS.birdWing;
+    ctx.fillStyle = color.wing;
     ctx.ellipse(-3, 3, 7, 4.5, 0.4, 0, Math.PI * 2);
     ctx.fill();
     // eye
@@ -362,6 +544,18 @@
 
   startBtn.addEventListener('click', (e) => {
     e.stopPropagation();
+    if (ONLINE_GAME_ID) {
+      if (!gameRef) return;
+      startBtn.disabled = true;
+      if (!matchStarted) {
+        overlaySub.textContent = 'Waiting for opponent...';
+        gameRef.child('ready/' + myRole).set(true);
+      } else {
+        overlaySub.textContent = 'Waiting for opponent to rematch...';
+        gameRef.child('rematch/' + myRole).set(true);
+      }
+      return;
+    }
     resize();
     reset();
     draw();
@@ -389,6 +583,12 @@
   resize();
   reset();
   draw();
+  if (ONLINE_GAME_ID) {
+    overlayTitle.textContent = 'Loading match...';
+    overlaySub.textContent = '';
+    startBtn.disabled = true;
+    initOnline();
+  }
   requestAnimationFrame(loop);
 })();
 </script>
