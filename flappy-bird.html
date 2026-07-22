@@ -51,14 +51,19 @@
   }
   #menuBtn:hover { border-color: var(--accent); }
   #scoreBar {
-    font-size: 20px;
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 22px;
     font-weight: 700;
-    margin-top: 10px;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.6);
+    z-index: 5;
   }
   #gameWrap {
     position: relative;
     width: min(94vw, 420px);
-    aspect-ratio: 9 / 12;
+    aspect-ratio: 9 / 11;
     border-radius: 12px;
     overflow: hidden;
     box-shadow: 0 0 0 3px var(--line), 0 0 30px rgba(0,0,0,0.5);
@@ -100,13 +105,13 @@
 <h1>Flappy Bird</h1>
 <div id="gameWrap">
   <canvas id="game"></canvas>
+  <div id="scoreBar">Score: 0</div>
   <div id="overlay">
     <h2 id="overlayTitle">Get Ready</h2>
     <p id="overlaySub">Tap, click, or press Space to flap</p>
     <button id="startBtn">Start</button>
   </div>
 </div>
-<div id="scoreBar">Score: 0</div>
 <footer>Tap / click / Space to flap. Avoid the pipes and the ground.</footer>
 
 <script>
@@ -135,9 +140,9 @@
 
   const GRAVITY = 1500;      // px/s^2
   const FLAP_VELOCITY = -430; // px/s
-  const PIPE_GAP = 105;
+  const PIPE_GAP = 118;
   const PIPE_WIDTH = 66;
-  const PIPE_SPACING = 330;
+  const PIPE_SPACING = 300;
   const PIPE_SPEED = 165;     // px/s
   const GROUND_HEIGHT = 60;
   const BIRD_X_RATIO = 0.3;
