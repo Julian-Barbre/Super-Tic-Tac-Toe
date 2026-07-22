@@ -1,0 +1,1171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>Super Tic-Tac-Toe</title>
+<script>
+  // Mobile Safari (and some other browsers) can restore this page from the
+  // back-forward cache instead of loading it fresh -- e.g. when autofill
+  // jumps to a previously-visited URL. A restored page keeps its old JS
+  // state (stale username, dead Firebase listeners), which looks like the
+  // app is broken. Force a real reload whenever that happens.
+  window.addEventListener('pageshow', function (event) {
+    if (event.persisted) {
+      window.location.reload();
+    }
+  });
+</script>
+<style>
+  :root {
+    --bg: #1b1e27;
+    --panel: #262a37;
+    --line: #3d4257;
+    --x-color: #ff6b6b;
+    --o-color: #4dabf7;
+    --accent: #ffd43b;
+    --text: #e8e9ee;
+  }
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', Arial, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px;
+    margin: 0;
+    min-height: 100vh;
+  }
+  h1 { margin: 10px 0; }
+  #menuBtn {
+    position: fixed;
+    top: 14px;
+    left: 14px;
+    z-index: 100;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 14px;
+    cursor: pointer;
+    display: none;
+  }
+  #menuBtn:hover { border-color: var(--accent); }
+  #controls {
+    background: var(--panel);
+    padding: 14px 20px;
+    border-radius: 10px;
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-bottom: 16px;
+  }
+  #controls label { font-size: 14px; margin-right: 6px; }
+  select, button {
+    background: #333849;
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  button:hover, select:hover { border-color: var(--accent); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  #status {
+    font-size: 18px;
+    font-weight: 600;
+    min-height: 26px;
+    margin-bottom: 12px;
+    text-align: center;
+  }
+  #board {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+    gap: 8px;
+    background: var(--line);
+    padding: 8px;
+    border-radius: 12px;
+    width: min(92vw, 560px);
+    aspect-ratio: 1 / 1;
+  }
+  .subboard {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+    gap: 4px;
+    background: var(--panel);
+    border-radius: 8px;
+    padding: 4px;
+    position: relative;
+    transition: background 0.2s;
+  }
+  .subboard.active {
+    background: #33394d;
+    box-shadow: 0 0 0 2px var(--accent) inset;
+  }
+  .subboard.won-X { background: rgba(255,107,107,0.3); }
+  .subboard.won-O { background: rgba(77,171,247,0.3); }
+  .subboard.won-D { background: rgba(255,255,255,0.1); }
+  .cell {
+    background: #20232e;
+    border-radius: 5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: clamp(14px, 3.2vw, 22px);
+    font-weight: 700;
+    cursor: pointer;
+    aspect-ratio: 1 / 1;
+    user-select: none;
+    transition: background 0.15s, transform 0.1s;
+  }
+  .cell:hover:not(.taken):not(.disabled) { background: #2c3040; }
+  .cell.taken, .cell.disabled { cursor: default; }
+  .cell.X { color: var(--x-color); }
+  .cell.O { color: var(--o-color); }
+  .cell.last-move { box-shadow: 0 0 0 2px var(--accent) inset; }
+  .subboard.won-X::after,
+  .subboard.won-O::after {
+    content: attr(data-mark);
+    position: absolute;
+    top: -10px;
+    right: -10px;
+    width: clamp(26px, 6vw, 34px);
+    height: clamp(26px, 6vw, 34px);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: clamp(15px, 3.4vw, 20px);
+    font-weight: 800;
+    background: var(--panel);
+    box-shadow: 0 0 0 2px var(--bg);
+    opacity: 1;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .subboard.won-X::after { color: var(--x-color); }
+  .subboard.won-O::after { color: var(--o-color); }
+  #board.locked .cell { cursor: default; }
+  footer {
+    margin-top: 14px;
+    font-size: 12px;
+    opacity: 0.6;
+  }
+
+  .view { display: none; width: 100%; flex-direction: column; align-items: center; }
+  .view.visible { display: flex; }
+
+  /* Main menu: game selection grid */
+  .gameGrid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    justify-content: center;
+    margin-top: 26px;
+    width: min(94vw, 640px);
+  }
+  .gameCard {
+    width: 160px;
+    height: 160px;
+    background: var(--panel);
+    border: 3px solid var(--accent);
+    border-radius: 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 12px;
+    cursor: pointer;
+    transition: transform 0.12s, box-shadow 0.12s;
+  }
+  .gameCard:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 6px 0 rgba(0,0,0,0.25);
+  }
+  .gameCard .gameIcon { width: 64px; height: 64px; }
+  .gameCard .gameTitle {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    color: #ffffff;
+    text-transform: uppercase;
+    font-size: 15px;
+    text-align: center;
+    text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000;
+  }
+
+  /* Game submenu (choose vs AI / online / yourself) */
+  #gameSubmenu .menuButtons {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-top: 30px;
+    width: min(90vw, 320px);
+  }
+  #gameSubmenu button, #gameSubmenu .menuButtons a {
+    padding: 16px 20px;
+    font-size: 17px;
+    font-weight: 600;
+    border-radius: 10px;
+    background: #333849;
+    color: var(--text);
+    border: 1px solid var(--line);
+    cursor: pointer;
+    text-decoration: none;
+    text-align: center;
+    display: block;
+  }
+  #gameSubmenu button:hover, #gameSubmenu .menuButtons a:hover { border-color: var(--accent); }
+  #gameSubmenu p.desc { opacity: 0.75; font-size: 14px; margin: 4px 0 0; text-align: center; }
+
+  /* Lobby */
+  #lobbyView {
+    width: min(92vw, 480px);
+  }
+  .card {
+    background: var(--panel);
+    border-radius: 10px;
+    padding: 18px;
+    width: 100%;
+    margin-bottom: 14px;
+  }
+  #userList {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 40vh;
+    overflow-y: auto;
+  }
+  #userList li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #333849;
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  #userList .empty { opacity: 0.6; font-size: 14px; padding: 10px 0; text-align: center; }
+  #usernameForm { display: flex; gap: 10px; flex-wrap: wrap; }
+  #usernameForm input {
+    flex: 1;
+    min-width: 160px;
+    background: #333849;
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 14px;
+  }
+  #usernameError { color: var(--x-color); font-size: 13px; min-height: 18px; }
+  #myNameTag { font-size: 13px; opacity: 0.7; margin-bottom: 10px; }
+
+  /* Overlay popups */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.55);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 200;
+  }
+  .overlay.visible { display: flex; }
+  .popup {
+    background: var(--panel);
+    border-radius: 12px;
+    padding: 22px;
+    width: min(90vw, 340px);
+    text-align: center;
+  }
+  .popup h3 { margin-top: 0; }
+  .popup .row { display: flex; gap: 10px; justify-content: center; margin-top: 16px; }
+
+  #onlineOverBar {
+    display: none;
+    gap: 10px;
+    margin-top: 16px;
+  }
+  #onlineOverBar.visible { display: flex; }
+  #onlineStatusExtra { font-size: 13px; opacity: 0.75; margin-top: 4px; }
+</style>
+</head>
+<body>
+
+<button id="menuBtn">&#9776; Menu</button>
+
+<!-- Main menu: game selection -->
+<div id="mainMenu" class="view visible">
+  <h1>Choose a Game</h1>
+  <div class="gameGrid">
+    <div class="gameCard" data-game="tictactoe">
+      <svg class="gameIcon" viewBox="0 0 64 64">
+        <rect x="2" y="2" width="60" height="60" rx="8" fill="#20232e"/>
+        <line x1="23" y1="8" x2="23" y2="56" stroke="#e8e9ee" stroke-width="3"/>
+        <line x1="41" y1="8" x2="41" y2="56" stroke="#e8e9ee" stroke-width="3"/>
+        <line x1="8" y1="23" x2="56" y2="23" stroke="#e8e9ee" stroke-width="3"/>
+        <line x1="8" y1="41" x2="56" y2="41" stroke="#e8e9ee" stroke-width="3"/>
+        <line x1="12" y1="12" x2="19" y2="19" stroke="#ff6b6b" stroke-width="3" stroke-linecap="round"/>
+        <line x1="19" y1="12" x2="12" y2="19" stroke="#ff6b6b" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="32" cy="32" r="5.5" fill="none" stroke="#4dabf7" stroke-width="3"/>
+        <line x1="45" y1="45" x2="52" y2="52" stroke="#ff6b6b" stroke-width="3" stroke-linecap="round"/>
+        <line x1="52" y1="45" x2="45" y2="52" stroke="#ff6b6b" stroke-width="3" stroke-linecap="round"/>
+      </svg>
+      <div class="gameTitle">Super Tic-Tac-Toe</div>
+    </div>
+    <div class="gameCard" data-game="flappy">
+      <svg class="gameIcon" viewBox="0 0 64 64">
+        <rect x="2" y="2" width="60" height="60" rx="8" fill="#232838"/>
+        <rect x="44" y="4" width="14" height="26" fill="#33394d" stroke="#ffd43b" stroke-width="2.5"/>
+        <rect x="44" y="34" width="14" height="26" fill="#33394d" stroke="#ffd43b" stroke-width="2.5"/>
+        <circle cx="24" cy="32" r="12" fill="#ffd43b" stroke="#1b1e27" stroke-width="2.5"/>
+        <ellipse cx="20" cy="35" rx="6" ry="4" fill="#e8e9ee"/>
+        <circle cx="29" cy="27" r="2.3" fill="#1b1e27"/>
+        <polygon points="35,30 44,32 35,35" fill="#ffd43b" stroke="#1b1e27" stroke-width="1.5"/>
+      </svg>
+      <div class="gameTitle">Flappy Bird</div>
+    </div>
+  </div>
+  <footer>Pick a game to see its play modes.</footer>
+</div>
+
+<!-- Game submenu: choose how to play the selected game -->
+<div id="gameSubmenu" class="view">
+  <h1 id="submenuTitle"></h1>
+  <p class="desc" id="submenuDesc"></p>
+  <div class="menuButtons">
+    <button id="playYourselfBtn">Play Yourself</button>
+    <button id="playAiBtn">Play vs AI</button>
+    <button id="playOnlineBtn">Play Online</button>
+    <a id="playFlappyBtn" href="flappy-bird.html">Play</a>
+  </div>
+</div>
+
+<!-- Local game (vs AI or pass-and-play) -->
+<div id="localGameView" class="view">
+  <h1 id="localGameTitle">Vs AI</h1>
+  <div id="controls">
+    <div id="aiOptions">
+      <label for="difficulty">AI Difficulty</label>
+      <select id="difficulty">
+        <option value="1">1 - Random</option>
+        <option value="2">2 - Easy</option>
+        <option value="3">3 - Medium</option>
+        <option value="4">4 - Hard</option>
+        <option value="5">5 - Perfect</option>
+      </select>
+    </div>
+    <button id="newGame">New Game</button>
+  </div>
+  <div id="status"></div>
+  <div id="board"></div>
+  <footer>Your cell position sends the opponent to that sub-board.</footer>
+</div>
+
+<!-- Lobby / online setup -->
+<div id="lobbyView" class="view">
+  <h1>Play Online</h1>
+
+  <div id="usernameCard" class="card">
+    <p>Choose a username to appear online:</p>
+    <form id="usernameForm">
+      <input id="usernameInput" type="text" maxlength="20" placeholder="Username" autocomplete="off">
+      <button type="submit">Continue</button>
+    </form>
+    <div id="usernameError"></div>
+  </div>
+
+  <div id="onlineUsersCard" class="card" style="display:none;">
+    <div id="myNameTag"></div>
+    <p>Online players:</p>
+    <ul id="userList"></ul>
+  </div>
+</div>
+
+<!-- Online game -->
+<div id="onlineGameView" class="view">
+  <h1>Online Match</h1>
+  <div id="onlineStatus" style="font-size:18px;font-weight:600;min-height:26px;margin-bottom:4px;text-align:center;"></div>
+  <div id="onlineStatusExtra"></div>
+  <div id="onlineBoard" style="margin-top:12px;"></div>
+  <div id="onlineOverBar">
+    <button id="onlineRematchBtn">Play Again</button>
+    <button id="onlineMenuBtn">Main Menu</button>
+  </div>
+</div>
+
+<!-- Incoming match request popup -->
+<div id="requestOverlay" class="overlay">
+  <div class="popup">
+    <h3 id="requestText"></h3>
+    <div class="row">
+      <button id="acceptRequestBtn">Accept</button>
+      <button id="declineRequestBtn">Decline</button>
+    </div>
+  </div>
+</div>
+
+<!-- Generic info popup (declined / disconnected / opponent left) -->
+<div id="infoOverlay" class="overlay">
+  <div class="popup">
+    <h3 id="infoText"></h3>
+    <div class="row">
+      <button id="infoOkBtn">OK</button>
+    </div>
+  </div>
+</div>
+
+<!-- Firebase (compat) SDK for realtime presence / matchmaking / game sync -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+<script>
+(function () {
+  // =========================================================================
+  // Shared game engine (pure functions, used by both local AI mode and
+  // online mode). Online mode never mutates local state directly -- it
+  // computes the next state with applyMove() and writes the whole result
+  // to Firebase; the other client re-renders from the resulting snapshot.
+  // =========================================================================
+  const WIN_LINES = [
+    [0,1,2],[3,4,5],[6,7,8],
+    [0,3,6],[1,4,7],[2,5,8],
+    [0,4,8],[2,4,6]
+  ];
+
+  function checkWinner(cells) {
+    for (const [a, b, c] of WIN_LINES) {
+      if (cells[a] && cells[a] === cells[b] && cells[b] === cells[c]) {
+        return cells[a];
+      }
+    }
+    if (cells.every(c => c !== null)) return 'D';
+    return null;
+  }
+
+  function isBoardFull(cells) {
+    return cells.every(c => c !== null);
+  }
+
+  function legalMoves(state) {
+    const { boards, activeBoard } = state;
+    const moves = [];
+    const boardIndices = (activeBoard !== null && !isBoardFull(boards[activeBoard]))
+      ? [activeBoard]
+      : boards.map((b, i) => (isBoardFull(b) ? -1 : i)).filter(i => i !== -1);
+    for (const bi of boardIndices) {
+      for (let ci = 0; ci < 9; ci++) {
+        if (boards[bi][ci] === null) moves.push([bi, ci]);
+      }
+    }
+    return moves;
+  }
+
+  function applyMove(state, bi, ci, player) {
+    const s = {
+      boards: state.boards.map(b => b.slice()),
+      boardWinners: state.boardWinners.slice(),
+      activeBoard: state.activeBoard,
+      currentPlayer: state.currentPlayer,
+      overallWinner: state.overallWinner
+    };
+    s.boards[bi][ci] = player;
+    // A sub-board's winner is locked in the first time it's decided; further moves in an
+    // already-decided board (it was re-sent there) can still fill cells but never change
+    // who claimed it, even if they complete a new three-in-a-row.
+    if (!s.boardWinners[bi]) {
+      const w = checkWinner(s.boards[bi]);
+      if (w) s.boardWinners[bi] = w;
+    }
+
+    const meta = s.boardWinners.map(x => (x === 'D' ? null : x));
+    const overall = checkWinner(meta);
+    if (overall) {
+      s.overallWinner = overall;
+    } else if (s.boardWinners.every(x => x !== null)) {
+      s.overallWinner = 'D';
+    } else {
+      s.overallWinner = null;
+    }
+
+    s.activeBoard = (!s.overallWinner && !isBoardFull(s.boards[ci])) ? ci : null;
+    s.currentPlayer = player === 'X' ? 'O' : 'X';
+    return s;
+  }
+
+  function freshState() {
+    return {
+      boards: Array.from({ length: 9 }, () => Array(9).fill(null)),
+      boardWinners: Array(9).fill(null),
+      activeBoard: null,
+      currentPlayer: 'X',
+      overallWinner: null
+    };
+  }
+
+  // Firebase Realtime Database deletes any key whose value is null, so a
+  // freshly-initialized board (all cells null) would get stripped down to
+  // nothing on write. Encode "empty" as '' for storage and decode back to
+  // null for the local state shape everywhere else in the app.
+  function encodeStateForFirebase(state) {
+    return {
+      boards: state.boards.map(b => b.map(c => (c === null ? '' : c))),
+      boardWinners: state.boardWinners.map(w => (w === null ? '' : w)),
+      activeBoard: state.activeBoard === null ? -1 : state.activeBoard,
+      currentPlayer: state.currentPlayer,
+      overallWinner: state.overallWinner === null ? '' : state.overallWinner
+    };
+  }
+
+  function decodeStateFromFirebase(g) {
+    return {
+      boards: g.boards.map(b => b.map(c => (c === '' ? null : c))),
+      boardWinners: g.boardWinners.map(w => (w === '' ? null : w)),
+      activeBoard: g.activeBoard === -1 ? null : g.activeBoard,
+      currentPlayer: g.currentPlayer,
+      overallWinner: g.overallWinner === '' ? null : g.overallWinner
+    };
+  }
+
+  function evaluateHeuristic(state, player, opponent) {
+    // Simple heuristic: count sub-boards won, weighted by center/corner, plus meta-line potential.
+    let score = 0;
+    const weight = [3, 2, 3, 2, 4, 2, 3, 2, 3];
+    for (let i = 0; i < 9; i++) {
+      if (state.boardWinners[i] === player) score += 10 * weight[i];
+      else if (state.boardWinners[i] === opponent) score -= 10 * weight[i];
+    }
+    const meta = state.boardWinners.map(w => (w === 'D' ? null : w));
+    for (const line of WIN_LINES) {
+      const vals = line.map(i => meta[i]);
+      const pCount = vals.filter(v => v === player).length;
+      const oCount = vals.filter(v => v === opponent).length;
+      if (pCount > 0 && oCount === 0) score += pCount * pCount * 5;
+      if (oCount > 0 && pCount === 0) score -= oCount * oCount * 5;
+    }
+    return score;
+  }
+
+  function minimax(state, depth, alpha, beta, maximizing, player, opponent, ply) {
+    if (state.overallWinner === player) return 1000 - ply;
+    if (state.overallWinner === opponent) return -1000 + ply;
+    if (state.overallWinner === 'D') return 0;
+    if (depth <= 0) return evaluateHeuristic(state, player, opponent);
+
+    const moves = legalMoves(state);
+    if (moves.length === 0) return evaluateHeuristic(state, player, opponent);
+
+    if (maximizing) {
+      let best = -Infinity;
+      for (const [bi, ci] of moves) {
+        const next = applyMove(state, bi, ci, player);
+        const val = minimax(next, depth - 1, alpha, beta, false, player, opponent, ply + 1);
+        best = Math.max(best, val);
+        alpha = Math.max(alpha, val);
+        if (beta <= alpha) break;
+      }
+      return best;
+    } else {
+      let best = Infinity;
+      for (const [bi, ci] of moves) {
+        const next = applyMove(state, bi, ci, opponent);
+        const val = minimax(next, depth - 1, alpha, beta, true, player, opponent, ply + 1);
+        best = Math.min(best, val);
+        beta = Math.min(beta, val);
+        if (beta <= alpha) break;
+      }
+      return best;
+    }
+  }
+
+  function chooseAiMove(state, level, player) {
+    const moves = legalMoves(state);
+    if (moves.length === 0) return null;
+
+    if (level === 1) {
+      return moves[Math.floor(Math.random() * moves.length)];
+    }
+
+    // depth scaling by level for imperfect-but-decent play.
+    // Level 5 searches to full game end once few enough moves remain (true perfect play in
+    // the endgame), and otherwise searches as deep as is practical given branching factor.
+    const emptyCount = state.boards.reduce((sum, b) => sum + b.filter(c => c === null).length, 0);
+    const depthMap = {
+      2: 1,
+      3: 2,
+      4: 3,
+      5: emptyCount <= 12 ? emptyCount : (emptyCount <= 30 ? 5 : 4)
+    };
+    let depth = depthMap[level];
+
+    // For level 2-4, mix in some randomness to keep them beatable.
+    const randomness = { 2: 0.5, 3: 0.25, 4: 0.08, 5: 0 }[level];
+    if (Math.random() < randomness) {
+      return moves[Math.floor(Math.random() * moves.length)];
+    }
+
+    let bestScore = -Infinity;
+    let bestMoves = [];
+    const opponent = player === 'X' ? 'O' : 'X';
+
+    for (const [bi, ci] of moves) {
+      const next = applyMove(state, bi, ci, player);
+      const score = minimax(next, depth - 1, -Infinity, Infinity, false, player, opponent, 1);
+      if (score > bestScore) {
+        bestScore = score;
+        bestMoves = [[bi, ci]];
+      } else if (score === bestScore) {
+        bestMoves.push([bi, ci]);
+      }
+    }
+    return bestMoves[Math.floor(Math.random() * bestMoves.length)];
+  }
+
+  // Shared renderer: draws a game state into any container element, wiring
+  // cell clicks to onCellClick(bi, ci) when a cell is clickable.
+  function renderBoard(containerEl, state, opts) {
+    const { locked = false, onCellClick = null, lastMove = null } = opts || {};
+    containerEl.innerHTML = '';
+    containerEl.className = 'board-grid';
+    containerEl.style.display = 'grid';
+    containerEl.style.gridTemplateColumns = 'repeat(3, 1fr)';
+    containerEl.style.gridTemplateRows = 'repeat(3, 1fr)';
+    containerEl.style.gap = '8px';
+    containerEl.style.background = 'var(--line)';
+    containerEl.style.padding = '8px';
+    containerEl.style.borderRadius = '12px';
+    containerEl.style.width = 'min(92vw, 560px)';
+    containerEl.style.aspectRatio = '1 / 1';
+    containerEl.classList.toggle('locked', locked || !!state.overallWinner);
+
+    for (let bi = 0; bi < 9; bi++) {
+      const sub = document.createElement('div');
+      sub.className = 'subboard';
+      const winner = state.boardWinners[bi];
+      const isActive = !state.overallWinner && !locked
+        && (state.activeBoard === null || state.activeBoard === bi)
+        && !isBoardFull(state.boards[bi]);
+
+      if (winner === 'X') { sub.classList.add('won-X'); sub.dataset.mark = 'X'; }
+      else if (winner === 'O') { sub.classList.add('won-O'); sub.dataset.mark = 'O'; }
+      else if (winner === 'D') { sub.classList.add('won-D'); sub.dataset.mark = ''; }
+      if (isActive && onCellClick) sub.classList.add('active');
+
+      for (let ci = 0; ci < 9; ci++) {
+        const cell = document.createElement('div');
+        const val = state.boards[bi][ci];
+        cell.className = 'cell';
+        if (val) {
+          cell.classList.add(val, 'taken');
+          cell.textContent = val;
+        }
+        if (lastMove && lastMove.bi === bi && lastMove.ci === ci) {
+          cell.classList.add('last-move');
+        }
+        const clickable = onCellClick && isActive && !val;
+        if (!clickable) cell.classList.add('disabled');
+        if (clickable) cell.addEventListener('click', () => onCellClick(bi, ci));
+        sub.appendChild(cell);
+      }
+      containerEl.appendChild(sub);
+    }
+  }
+
+  // =========================================================================
+  // View switching + persistent menu button
+  // =========================================================================
+  const views = {
+    mainMenu: document.getElementById('mainMenu'),
+    gameSubmenu: document.getElementById('gameSubmenu'),
+    localGameView: document.getElementById('localGameView'),
+    lobbyView: document.getElementById('lobbyView'),
+    onlineGameView: document.getElementById('onlineGameView')
+  };
+  const menuBtn = document.getElementById('menuBtn');
+
+  function showView(name) {
+    for (const key in views) {
+      views[key].classList.toggle('visible', key === name);
+    }
+    menuBtn.style.display = name === 'mainMenu' ? 'none' : 'block';
+  }
+
+  menuBtn.addEventListener('click', () => {
+    leaveOnlineFlow();
+    showView('mainMenu');
+  });
+
+  // Per-game play modes shown in the submenu. Each game only exposes the
+  // modes that make sense for it (e.g. Flappy Bird is solo-only).
+  const GAMES = {
+    tictactoe: {
+      title: 'Super Tic-Tac-Toe',
+      desc: 'Win 3 small boards in a row to win the game.',
+      modes: ['yourself', 'ai', 'online']
+    },
+    flappy: {
+      title: 'Flappy Bird',
+      desc: 'Tap, click, or press Space to flap. Avoid the pipes and the ground.',
+      modes: ['flappy']
+    }
+  };
+
+  const submenuTitle = document.getElementById('submenuTitle');
+  const submenuDesc = document.getElementById('submenuDesc');
+  const playYourselfBtn = document.getElementById('playYourselfBtn');
+  const playAiBtn = document.getElementById('playAiBtn');
+  const playOnlineBtn = document.getElementById('playOnlineBtn');
+  const playFlappyBtn = document.getElementById('playFlappyBtn');
+
+  document.querySelectorAll('.gameCard').forEach(card => {
+    card.addEventListener('click', () => {
+      const game = GAMES[card.dataset.game];
+      submenuTitle.textContent = game.title;
+      submenuDesc.textContent = game.desc;
+      playYourselfBtn.style.display = game.modes.includes('yourself') ? 'block' : 'none';
+      playAiBtn.style.display = game.modes.includes('ai') ? 'block' : 'none';
+      playOnlineBtn.style.display = game.modes.includes('online') ? 'block' : 'none';
+      playFlappyBtn.style.display = game.modes.includes('flappy') ? 'block' : 'none';
+      showView('gameSubmenu');
+    });
+  });
+
+  playYourselfBtn.addEventListener('click', () => {
+    showView('localGameView');
+    initLocalGame(false);
+  });
+
+  playAiBtn.addEventListener('click', () => {
+    showView('localGameView');
+    initLocalGame(true);
+  });
+
+  playOnlineBtn.addEventListener('click', () => {
+    showView('lobbyView');
+    enterLobby();
+  });
+
+  // =========================================================================
+  // Local "vs AI" mode
+  // =========================================================================
+  (function localMode() {
+    let state = freshState();
+    let aiLevel = 5;
+    const aiPlayer = 'O';
+    let vsAI = true;
+    let locked = false;
+    let lastMove = null;
+
+    const boardEl = document.getElementById('board');
+    const statusEl = document.getElementById('status');
+    const diffSel = document.getElementById('difficulty');
+    const aiOptionsEl = document.getElementById('aiOptions');
+    const newGameBtn = document.getElementById('newGame');
+    const titleEl = document.getElementById('localGameTitle');
+
+    diffSel.addEventListener('change', () => {
+      aiLevel = parseInt(diffSel.value, 10);
+    });
+    newGameBtn.addEventListener('click', () => initLocalGameInternal(vsAI));
+
+    function initLocalGameInternal(playVsAI) {
+      vsAI = playVsAI;
+      state = freshState();
+      locked = false;
+      lastMove = null;
+      aiLevel = parseInt(diffSel.value, 10);
+      titleEl.textContent = vsAI ? 'Vs AI' : 'Play Yourself';
+      aiOptionsEl.style.display = vsAI ? 'flex' : 'none';
+      render();
+      if (vsAI) maybeAiMove();
+    }
+    window.initLocalGame = initLocalGameInternal;
+
+    function makeMove(bi, ci) {
+      if (locked || state.overallWinner) return;
+      state = applyMove(state, bi, ci, state.currentPlayer);
+      lastMove = { bi, ci };
+      render();
+      if (!state.overallWinner && vsAI) maybeAiMove();
+    }
+
+    function maybeAiMove() {
+      if (state.overallWinner) return;
+      if (state.currentPlayer !== aiPlayer) return;
+      locked = true;
+      render();
+      setTimeout(() => {
+        const [bi, ci] = chooseAiMove(state, aiLevel, aiPlayer);
+        locked = false;
+        makeMove(bi, ci);
+      }, 260);
+    }
+
+    function render() {
+      renderBoard(boardEl, state, { locked, onCellClick: locked ? null : makeMove, lastMove });
+      if (state.overallWinner === 'X' || state.overallWinner === 'O') {
+        statusEl.textContent = `${state.overallWinner} wins the game!`;
+      } else if (state.overallWinner === 'D') {
+        statusEl.textContent = `It's a draw!`;
+      } else if (locked) {
+        statusEl.textContent = `AI is thinking...`;
+      } else {
+        statusEl.textContent = `${state.currentPlayer}'s turn`;
+      }
+    }
+  })();
+
+  // =========================================================================
+  // Online multiplayer (Firebase Realtime Database)
+  //
+  // No login system: DB rules are left open (test mode) so any client can
+  // read/write presence, match requests and games. Fine for a casual game
+  // with no sensitive data; would need real auth + rules to harden further.
+  // =========================================================================
+  const firebaseConfig = {
+    apiKey: "AIzaSyAt3XPHEFuvViIVkNUivibrmF2hP_SYSSo",
+    authDomain: "super-tic-tac-toe-97491.firebaseapp.com",
+    databaseURL: "https://super-tic-tac-toe-97491-default-rtdb.firebaseio.com",
+    projectId: "super-tic-tac-toe-97491",
+    storageBucket: "super-tic-tac-toe-97491.firebasestorage.app",
+    messagingSenderId: "719347804038",
+    appId: "1:719347804038:web:ad8a632f60de002306ae07"
+  };
+
+  let fbApp = null;
+  let db = null;
+  function getDb() {
+    if (!db) {
+      fbApp = firebase.initializeApp(firebaseConfig);
+      db = firebase.database();
+    }
+    return db;
+  }
+
+  const clientId = (() => {
+    let id = sessionStorage.getItem('rits_clientId');
+    if (!id) {
+      id = crypto.randomUUID();
+      sessionStorage.setItem('rits_clientId', id);
+    }
+    return id;
+  })();
+
+  let myName = sessionStorage.getItem('rits_name') || null;
+
+  let presenceRef = null;
+  let myRequestsRef = null;
+  let myPlayerGameRef = null;
+  let usersListRef = null;
+  let currentGameId = null;
+  let gameRef = null;
+  let myMark = null; // 'X' or 'O' in the current online game
+
+  const usernameCard = document.getElementById('usernameCard');
+  const onlineUsersCard = document.getElementById('onlineUsersCard');
+  const usernameForm = document.getElementById('usernameForm');
+  const usernameInput = document.getElementById('usernameInput');
+  const usernameError = document.getElementById('usernameError');
+  const myNameTag = document.getElementById('myNameTag');
+  const userList = document.getElementById('userList');
+
+  const requestOverlay = document.getElementById('requestOverlay');
+  const requestText = document.getElementById('requestText');
+  const acceptRequestBtn = document.getElementById('acceptRequestBtn');
+  const declineRequestBtn = document.getElementById('declineRequestBtn');
+
+  const infoOverlay = document.getElementById('infoOverlay');
+  const infoText = document.getElementById('infoText');
+  const infoOkBtn = document.getElementById('infoOkBtn');
+
+  const onlineBoardEl = document.getElementById('onlineBoard');
+  const onlineStatusEl = document.getElementById('onlineStatus');
+  const onlineStatusExtraEl = document.getElementById('onlineStatusExtra');
+  const onlineOverBar = document.getElementById('onlineOverBar');
+  const onlineRematchBtn = document.getElementById('onlineRematchBtn');
+  const onlineMenuBtn = document.getElementById('onlineMenuBtn');
+
+  function showInfo(msg, onOk) {
+    infoText.textContent = msg;
+    infoOverlay.classList.add('visible');
+    infoOkBtn.onclick = () => {
+      infoOverlay.classList.remove('visible');
+      if (onOk) onOk();
+    };
+  }
+
+  function enterLobby() {
+    getDb();
+    if (myName) {
+      usernameCard.style.display = 'none';
+      onlineUsersCard.style.display = 'block';
+      goOnlineAs(myName);
+    } else {
+      usernameCard.style.display = 'block';
+      onlineUsersCard.style.display = 'none';
+      usernameInput.value = '';
+      usernameError.textContent = '';
+    }
+  }
+
+  usernameForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = usernameInput.value.trim();
+    if (!name) return;
+    usernameError.textContent = '';
+    getDb().ref('presence').once('value').then(snap => {
+      const taken = Object.values(snap.val() || {}).some(u => u.name.toLowerCase() === name.toLowerCase());
+      if (taken) {
+        usernameError.textContent = 'That username is already taken. Try another.';
+        return;
+      }
+      myName = name;
+      sessionStorage.setItem('rits_name', name);
+      usernameCard.style.display = 'none';
+      onlineUsersCard.style.display = 'block';
+      goOnlineAs(name);
+    });
+  });
+
+  function goOnlineAs(name) {
+    myNameTag.textContent = `Playing as: ${name}`;
+
+    presenceRef = getDb().ref('presence/' + clientId);
+    presenceRef.set({ name, ts: firebase.database.ServerValue.TIMESTAMP });
+    presenceRef.onDisconnect().remove();
+
+    usersListRef = getDb().ref('presence');
+    usersListRef.on('value', snap => {
+      const users = snap.val() || {};
+      userList.innerHTML = '';
+      const others = Object.entries(users).filter(([id]) => id !== clientId);
+      if (others.length === 0) {
+        const li = document.createElement('li');
+        li.className = 'empty';
+        li.textContent = 'No other players online right now.';
+        userList.appendChild(li);
+      } else {
+        others.forEach(([id, u]) => {
+          const li = document.createElement('li');
+          const span = document.createElement('span');
+          span.textContent = u.name;
+          const btn = document.createElement('button');
+          btn.textContent = 'Request Match';
+          btn.addEventListener('click', () => sendMatchRequest(id, u.name));
+          li.appendChild(span);
+          li.appendChild(btn);
+          userList.appendChild(li);
+        });
+      }
+    });
+
+    myRequestsRef = getDb().ref('matchRequests/' + clientId);
+    myRequestsRef.on('child_added', snap => {
+      const req = snap.val();
+      const reqId = snap.key;
+      requestText.textContent = `${req.fromName} has requested a match!`;
+      requestOverlay.classList.add('visible');
+
+      acceptRequestBtn.onclick = () => {
+        requestOverlay.classList.remove('visible');
+        createGame(clientId, myName, req.fromId, req.fromName);
+        getDb().ref('matchRequests/' + clientId + '/' + reqId).remove();
+      };
+      declineRequestBtn.onclick = () => {
+        requestOverlay.classList.remove('visible');
+        getDb().ref('matchRequests/' + clientId + '/' + reqId).remove();
+        getDb().ref('matchRequests/' + req.fromId + '/declinedFor_' + clientId).set(true);
+      };
+    });
+    // Detect our own outgoing requests being declined.
+    myRequestsRef.on('child_added', snap => {
+      if (snap.key.startsWith('declinedFor_')) {
+        showInfo('Your match request was declined.');
+        snap.ref.remove();
+      }
+    });
+
+    myPlayerGameRef = getDb().ref('playerGame/' + clientId);
+    myPlayerGameRef.on('value', snap => {
+      const gameId = snap.val();
+      if (gameId && gameId !== currentGameId) {
+        joinGame(gameId);
+      }
+    });
+  }
+
+  function sendMatchRequest(toId, toName) {
+    getDb().ref('matchRequests/' + toId).push({
+      fromId: clientId,
+      fromName: myName,
+      ts: firebase.database.ServerValue.TIMESTAMP
+    });
+  }
+
+  function createGame(id1, name1, id2, name2) {
+    const gameId = getDb().ref('games').push().key;
+    const xFirst = Math.random() < 0.5;
+    const players = xFirst
+      ? { X: id1, O: id2, names: { X: name1, O: name2 } }
+      : { X: id2, O: id1, names: { X: name2, O: name1 } };
+    const encoded = encodeStateForFirebase(freshState());
+    getDb().ref('games/' + gameId).set({
+      players,
+      boards: encoded.boards,
+      boardWinners: encoded.boardWinners,
+      activeBoard: encoded.activeBoard,
+      currentPlayer: encoded.currentPlayer,
+      overallWinner: encoded.overallWinner,
+      lastMove: { bi: -1, ci: -1 },
+      rematch: {},
+      disconnected: ''
+    }).then(() => {
+      getDb().ref('playerGame/' + id1).set(gameId);
+      getDb().ref('playerGame/' + id2).set(gameId);
+    });
+  }
+
+  function joinGame(gameId) {
+    currentGameId = gameId;
+    showView('onlineGameView');
+    if (gameRef) gameRef.off();
+    gameRef = getDb().ref('games/' + gameId);
+
+    gameRef.child('players').once('value', snap => {
+      const players = snap.val();
+      myMark = players.X === clientId ? 'X' : 'O';
+
+      const onDisconnectRef = gameRef.child('disconnected');
+      onDisconnectRef.onDisconnect().set(clientId);
+
+      gameRef.on('value', gsnap => {
+        const g = gsnap.val();
+        if (!g) return;
+        renderOnlineGame(g, players);
+      });
+    });
+  }
+
+  function renderOnlineGame(g, players) {
+    const state = decodeStateFromFirebase(g);
+    const opponentMark = myMark === 'X' ? 'O' : 'X';
+    const opponentName = players.names[opponentMark];
+    const lastMove = (g.lastMove && g.lastMove.bi !== -1) ? g.lastMove : null;
+
+    if (g.disconnected && g.disconnected !== clientId) {
+      renderBoard(onlineBoardEl, state, { locked: true, onCellClick: null, lastMove });
+      onlineStatusEl.textContent = 'Player disconnected';
+      onlineStatusExtraEl.textContent = '';
+      onlineOverBar.classList.remove('visible');
+      showInfo(`${opponentName} disconnected.`, () => {
+        cleanupGame();
+        showView('mainMenu');
+      });
+      return;
+    }
+
+    const myTurn = !g.overallWinner && g.currentPlayer === myMark;
+    renderBoard(onlineBoardEl, state, {
+      locked: !myTurn,
+      lastMove,
+      onCellClick: myTurn ? (bi, ci) => {
+        const next = applyMove(state, bi, ci, myMark);
+        const encoded = encodeStateForFirebase(next);
+        gameRef.update({
+          boards: encoded.boards,
+          boardWinners: encoded.boardWinners,
+          activeBoard: encoded.activeBoard,
+          currentPlayer: encoded.currentPlayer,
+          overallWinner: encoded.overallWinner,
+          lastMove: { bi, ci }
+        });
+      } : null
+    });
+
+    if (g.overallWinner === 'X' || g.overallWinner === 'O') {
+      const iWon = g.overallWinner === myMark;
+      onlineStatusEl.textContent = iWon ? 'You win!' : `${opponentName} wins!`;
+      onlineOverBar.classList.add('visible');
+    } else if (g.overallWinner === 'D') {
+      onlineStatusEl.textContent = "It's a draw!";
+      onlineOverBar.classList.add('visible');
+    } else {
+      onlineStatusEl.textContent = myTurn ? 'Your turn' : `${opponentName}'s turn`;
+      onlineOverBar.classList.remove('visible');
+    }
+    onlineStatusExtraEl.textContent = `You are ${myMark} · vs ${opponentName}`;
+
+    const rematch = g.rematch || {};
+    if (g.overallWinner && rematch[clientId] && rematch[players.X === clientId ? players.O : players.X]) {
+      // Both players have opted to rematch: reset the board, keep same players/gameId.
+      const encoded = encodeStateForFirebase(freshState());
+      const xFirst = Math.random() < 0.5;
+      const newPlayers = xFirst
+        ? { X: players.X, O: players.O, names: players.names }
+        : { X: players.O, O: players.X, names: { X: players.names.O, O: players.names.X } };
+      gameRef.update({
+        players: newPlayers,
+        boards: encoded.boards,
+        boardWinners: encoded.boardWinners,
+        activeBoard: encoded.activeBoard,
+        currentPlayer: encoded.currentPlayer,
+        overallWinner: encoded.overallWinner,
+        lastMove: { bi: -1, ci: -1 },
+        rematch: {}
+      });
+    }
+  }
+
+  onlineRematchBtn.addEventListener('click', () => {
+    if (!gameRef) return;
+    gameRef.child('rematch/' + clientId).set(true);
+    onlineRematchBtn.disabled = true;
+    onlineStatusExtraEl.textContent = 'Waiting for opponent to rematch...';
+  });
+
+  onlineMenuBtn.addEventListener('click', () => {
+    leaveOnlineFlow();
+    showView('mainMenu');
+  });
+
+  function cleanupGame() {
+    if (gameRef) {
+      gameRef.off();
+      gameRef.child('disconnected').onDisconnect().cancel();
+      gameRef = null;
+    }
+    currentGameId = null;
+    myMark = null;
+    onlineRematchBtn.disabled = false;
+  }
+
+  function leaveOnlineFlow() {
+    if (currentGameId && gameRef) {
+      gameRef.child('disconnected').set(clientId);
+    }
+    cleanupGame();
+    if (myPlayerGameRef) { myPlayerGameRef.off(); myPlayerGameRef.remove(); myPlayerGameRef = null; }
+    if (usersListRef) { usersListRef.off(); usersListRef = null; }
+    if (myRequestsRef) { myRequestsRef.off(); myRequestsRef = null; }
+    if (presenceRef) { presenceRef.onDisconnect().cancel(); presenceRef.remove(); presenceRef = null; }
+  }
+
+  // init
+  showView('mainMenu');
+})();
+</script>
+</body>
+</html>
