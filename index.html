@@ -132,6 +132,7 @@
   .cell.taken, .cell.disabled { cursor: default; }
   .cell.X { color: var(--x-color); }
   .cell.O { color: var(--o-color); }
+  .cell.last-move { box-shadow: 0 0 0 2px var(--accent) inset; }
   .subboard.won-X::after,
   .subboard.won-O::after {
     content: attr(data-mark);
@@ -550,7 +551,7 @@
   // Shared renderer: draws a game state into any container element, wiring
   // cell clicks to onCellClick(bi, ci) when a cell is clickable.
   function renderBoard(containerEl, state, opts) {
-    const { locked = false, onCellClick = null } = opts || {};
+    const { locked = false, onCellClick = null, lastMove = null } = opts || {};
     containerEl.innerHTML = '';
     containerEl.className = 'board-grid';
     containerEl.style.display = 'grid';
@@ -584,6 +585,9 @@
         if (val) {
           cell.classList.add(val, 'taken');
           cell.textContent = val;
+        }
+        if (lastMove && lastMove.bi === bi && lastMove.ci === ci) {
+          cell.classList.add('last-move');
         }
         const clickable = onCellClick && isActive && !val;
         if (!clickable) cell.classList.add('disabled');
@@ -635,6 +639,7 @@
     let aiLevel = 5;
     const aiPlayer = 'O';
     let locked = false;
+    let lastMove = null;
 
     const boardEl = document.getElementById('board');
     const statusEl = document.getElementById('status');
@@ -649,6 +654,7 @@
     function initLocalGameInternal() {
       state = freshState();
       locked = false;
+      lastMove = null;
       aiLevel = parseInt(diffSel.value, 10);
       render();
       maybeAiMove();
@@ -658,6 +664,7 @@
     function makeMove(bi, ci) {
       if (locked || state.overallWinner) return;
       state = applyMove(state, bi, ci, state.currentPlayer);
+      lastMove = { bi, ci };
       render();
       if (!state.overallWinner) maybeAiMove();
     }
@@ -675,7 +682,7 @@
     }
 
     function render() {
-      renderBoard(boardEl, state, { locked, onCellClick: locked ? null : makeMove });
+      renderBoard(boardEl, state, { locked, onCellClick: locked ? null : makeMove, lastMove });
       if (state.overallWinner === 'X' || state.overallWinner === 'O') {
         statusEl.textContent = `${state.overallWinner} wins the game!`;
       } else if (state.overallWinner === 'D') {
@@ -889,6 +896,7 @@
       activeBoard: encoded.activeBoard,
       currentPlayer: encoded.currentPlayer,
       overallWinner: encoded.overallWinner,
+      lastMove: { bi: -1, ci: -1 },
       rematch: {},
       disconnected: ''
     }).then(() => {
@@ -922,9 +930,10 @@
     const state = decodeStateFromFirebase(g);
     const opponentMark = myMark === 'X' ? 'O' : 'X';
     const opponentName = players.names[opponentMark];
+    const lastMove = (g.lastMove && g.lastMove.bi !== -1) ? g.lastMove : null;
 
     if (g.disconnected && g.disconnected !== clientId) {
-      renderBoard(onlineBoardEl, state, { locked: true, onCellClick: null });
+      renderBoard(onlineBoardEl, state, { locked: true, onCellClick: null, lastMove });
       onlineStatusEl.textContent = 'Player disconnected';
       onlineStatusExtraEl.textContent = '';
       onlineOverBar.classList.remove('visible');
@@ -938,6 +947,7 @@
     const myTurn = !g.overallWinner && g.currentPlayer === myMark;
     renderBoard(onlineBoardEl, state, {
       locked: !myTurn,
+      lastMove,
       onCellClick: myTurn ? (bi, ci) => {
         const next = applyMove(state, bi, ci, myMark);
         const encoded = encodeStateForFirebase(next);
@@ -946,7 +956,8 @@
           boardWinners: encoded.boardWinners,
           activeBoard: encoded.activeBoard,
           currentPlayer: encoded.currentPlayer,
-          overallWinner: encoded.overallWinner
+          overallWinner: encoded.overallWinner,
+          lastMove: { bi, ci }
         });
       } : null
     });
@@ -979,6 +990,7 @@
         activeBoard: encoded.activeBoard,
         currentPlayer: encoded.currentPlayer,
         overallWinner: encoded.overallWinner,
+        lastMove: { bi: -1, ci: -1 },
         rematch: {}
       });
     }
