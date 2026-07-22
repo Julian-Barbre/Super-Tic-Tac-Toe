@@ -375,8 +375,9 @@
     if (overlay.classList.contains('hidden')) flap();
   });
   gameWrap.addEventListener('touchstart', (e) => {
+    if (!overlay.classList.contains('hidden')) return;
     e.preventDefault();
-    if (overlay.classList.contains('hidden')) flap();
+    flap();
   }, { passive: false });
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Space') {
